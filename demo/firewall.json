@@ -1,0 +1,30 @@
+{
+  "META": {
+    "url_keywd_num": "15",
+    "url_keywd_len": "50",
+    "DMZ": "11,M",
+    "WAN_ACCESS": "11,M"
+  },
+  "DMZ": {
+    "enable": "0",
+    "ip": "0.0.0.0"
+  },
+  "WAN_ACCESS": {
+    "v4_allow": "0",
+    "v6_allow": "0",
+    "port": "80"
+  },
+  "Upnp": {
+    "enable": "2"
+  },
+  "URL_Filter": {
+    "enable": "0",
+    "keyword": ""
+  },
+  "bm_natType": 0,
+  "Firewall": {
+    "enable": "0",
+    "policy": "0",
+    "vpn_pt": "7"
+  }
+}

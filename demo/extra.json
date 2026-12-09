@@ -1,0 +1,76 @@
+{
+  "time": {
+    "SNTP": {
+      "enable": "1",
+      "timezone": "1",
+      "update_period": "1",
+      "server1": "pool.ntp.org",
+      "server2": "",
+      "server3": "",
+      "daylight_enable": "0",
+      "daylight_start_m": "3",
+      "daylight_start_w": "0",
+      "daylight_end_m": "10",
+      "daylight_end_w": "0"
+    },
+    "datetime": {
+      "year": "2026",
+      "month": "12",
+      "day": "09",
+      "hour": "16",
+      "minute": "30",
+      "second": "0"
+    }
+  },
+  "logs": {
+    "System_Log": {
+      "log": [
+        "2026-12-09 16:21:07 admin: login from 192.168.0.2",
+        "2026-12-09 16:20:51 dhcp: lease 192.168.0.3 -> AA:BB:CC:DD:EE:01",
+        "2026-12-09 16:18:12 wifi: WPS PBC session started",
+        "2026-12-08 21:40:00 network: data quota at 40%"
+      ]
+    }
+  },
+  "sms": {
+    "inbox": [
+      {
+        "tag": "inbox1",
+        "phone": "+24160000000",
+        "msg": "Bienvenue. Votre forfait expire le 30/12.",
+        "time": "09/12 08:12",
+        "read": "1"
+      },
+      {
+        "tag": "inbox2",
+        "phone": "+24160000001",
+        "msg": "Votre consommation data est a 40% du quota.",
+        "time": "08/12 21:40",
+        "read": "0"
+      }
+    ],
+    "drafts": [],
+    "capacity": { "total": "50", "used": "2" }
+  },
+  "ussd": { "state": "idle", "response": "" },
+  "firmware": {
+    "state": { "state": "0", "percent": "0" },
+    "fw_ver": "01.08.DME"
+  },
+  "power": { "PWRMGR": { "enable": "0", "time": "10" } },
+  "lcd": { "lcd_status": { "enable": "1" } },
+  "portfwd": {
+    "META": { "num_entries": "1", "max": "10" },
+    "PF_0": {
+      "inn_ip1": "192.168.0.2",
+      "proto": "6",
+      "dst_port1": "8080",
+      "dst_port2": "8080"
+    }
+  },
+  "ipfilter": {
+    "META": { "num_entries": "0", "max": "10" }
+  },
+  "urlfilter": { "URL_Filter": { "enable": "0", "keyword": "" } },
+  "reboot": { "last_action": "" }
+}

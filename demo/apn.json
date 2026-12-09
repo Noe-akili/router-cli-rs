@@ -1,0 +1,74 @@
+{
+  "apn": {
+    "COMMON": {
+      "auto_conx": "1",
+      "roaming_conx": "0",
+      "netpref_value": "0",
+      "netpref_extra1": "0x0",
+      "netsrch_policy": "0"
+    },
+    "PLMN": {
+      "oper_name": "",
+      "mcc": "0",
+      "mnc": "0",
+      "mnc_digit": "0",
+      "rat": "0x0",
+      "sel_mode": "0"
+    },
+    "APN_0": {
+      "type": "0",
+      "apn": "",
+      "uname": "",
+      "passwd": "",
+      "auth": "0",
+      "pdp_type": "2"
+    },
+    "APN_1": {
+      "type": "0",
+      "apn": "",
+      "uname": "",
+      "passwd": "",
+      "auth": "0",
+      "pdp_type": "0"
+    }
+  },
+  "modem": {
+    "INFO": {
+      "sim_type": "0",
+      "imsi": "",
+      "imei": ""
+    }
+  },
+  "apn_list": {
+    "apn_count0": "0",
+    "multi_apn0": []
+  },
+  "wan_lte": {
+    "META": {
+      "max": "1",
+      "ids": "1",
+      "total": "1",
+      "mtu_max": "1500",
+      "mtu_min": "576"
+    },
+    "LTE_0": {
+      "uid": "1",
+      "pf_name": "LTE1",
+      "active": "1",
+      "defroute": "1",
+      "route_mode": "1",
+      "dns_mode": "0",
+      "ndev_id": "0",
+      "nproto4_id": "7",
+      "nproto6_id": "7",
+      "wport_dns4_0": "",
+      "wport_dns4_1": "",
+      "proto6_en": "1",
+      "wport_lte6_t": "0",
+      "wport_dns6_0": "",
+      "wport_dns6_1": "",
+      "lport_auto6_t": "0",
+      "lte6_mtu": "1500"
+    }
+  }
+}

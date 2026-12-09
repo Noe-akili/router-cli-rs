@@ -1,0 +1,1225 @@
+openapi: 3.0.3
+info:
+  title: Controller — D-Link DWR-932C
+  version: "1.0.0"
+  description: >
+    Passerelle unique vers le routeur D-Link DWR-932C. Le contrôleur détient
+    l'unique session administrateur, expose l'état complet et permet les
+    écritures (désactivées par défaut, actions sensibles protégées par jeton).
+servers:
+  - url: http://127.0.0.1:8787
+    description: Instance locale (mode démo ou live)
+
+tags:
+  - name: santé
+  - name: session
+  - name: état
+  - name: système
+  - name: wifi
+  - name: internet
+  - name: lan
+  - name: pare-feu
+  - name: applications
+  - name: confirmations
+  - name: compatibilité
+
+paths:
+  /api/v1/health:
+    get:
+      tags: [santé]
+      summary: Santé du contrôleur
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+
+  /api/v1/meta:
+    get:
+      tags: [santé]
+      summary: Métadonnées (mode, hôte, écritures)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Meta" }
+
+  /api/v1/session:
+    get:
+      tags: [session]
+      summary: État de la session routeur
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta: { $ref: "#/components/schemas/Meta" }
+                  authenticated: { type: boolean }
+  /api/v1/session/login:
+    post:
+      tags: [session]
+      summary: Force une connexion au routeur
+      responses:
+        "200":
+          description: Connecté
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WriteOk" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+  /api/v1/session/logout:
+    post:
+      tags: [session]
+      summary: Ferme la session routeur
+      responses:
+        "200":
+          description: Fermé
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WriteOk" }
+
+  /api/v1/state:
+    get:
+      tags: [état]
+      summary: État agrégé de tous les domaines
+      parameters:
+        - $ref: "#/components/parameters/Reveal"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/State" }
+  /api/v1/audit:
+    get:
+      tags: [état]
+      summary: Score et points d'attention sécurité
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuditResponse" }
+
+  /api/v1/system:
+    get:
+      tags: [système]
+      summary: Vue système complète
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DomainResponse" }
+  /api/v1/system/info:
+    get:
+      tags: [système]
+      summary: Appareil et compte administrateur
+      parameters:
+        - $ref: "#/components/parameters/Reveal"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DomainResponse" }
+  /api/v1/system/logs:
+    get:
+      tags: [système]
+      summary: Journal système
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DomainResponse" }
+  /api/v1/system/time:
+    get:
+      tags: [système]
+      summary: Date et configuration SNTP
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DomainResponse" }
+    put:
+      tags: [système]
+      summary: Règle la date ou le SNTP
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TimeSet" }
+      responses:
+        "200": { $ref: "#/components/responses/WriteSuccess" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/WriteDisabled" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+  /api/v1/system/firmware:
+    get:
+      tags: [système]
+      summary: Version et état de mise à jour
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DomainResponse" }
+  /api/v1/system/account:
+    put:
+      tags: [système]
+      summary: Modifie le compte administrateur
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AccountSet" }
+      responses:
+        "200": { $ref: "#/components/responses/WriteSuccess" }
+        "403": { $ref: "#/components/responses/WriteDisabled" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+  /api/v1/system/language:
+    put:
+      tags: [système]
+      summary: Change la langue de l'interface routeur
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LanguageSet" }
+      responses:
+        "200": { $ref: "#/components/responses/WriteSuccess" }
+        "403": { $ref: "#/components/responses/WriteDisabled" }
+  /api/v1/system/power-saving:
+    put:
+      tags: [système]
+      summary: Gestion d'alimentation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200": { $ref: "#/components/responses/WriteSuccess" }
+        "403": { $ref: "#/components/responses/WriteDisabled" }
+  /api/v1/system/lcd:
+    put:
+      tags: [système]
+      summary: Affichage LCD
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200": { $ref: "#/components/responses/WriteSuccess" }
+        "403": { $ref: "#/components/responses/WriteDisabled" }
+  /api/v1/system/backup:
+    post:
+      tags: [système]
+      summary: Demande une sauvegarde de configuration
+      responses:
+        "200": { $ref: "#/components/responses/WriteSuccess" }
+        "403": { $ref: "#/components/responses/WriteDisabled" }
+  /api/v1/system/reboot:
+    post:
+      tags: [système]
+      summary: Redémarre le routeur (jeton requis)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ConfirmToken" }
+      responses:
+        "200": { $ref: "#/components/responses/WriteSuccess" }
+        "403": { $ref: "#/components/responses/ConfirmInvalid" }
+  /api/v1/system/factory-reset:
+    post:
+      tags: [système]
+      summary: Réinitialisation usine (jeton requis)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ConfirmToken" }
+      responses:
+        "200": { $ref: "#/components/responses/WriteSuccess" }
+        "403": { $ref: "#/components/responses/ConfirmInvalid" }
+  /api/v1/system/firmware/upload:
+    post:
+      tags: [système]
+      summary: Envoie un firmware (octets bruts)
+      parameters:
+        - name: X-Filename
+          in: header
+          schema: { type: string, default: firmware.bin }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        "200": { $ref: "#/components/responses/WriteSuccess" }
+        "403": { $ref: "#/components/responses/WriteDisabled" }
+  /api/v1/system/restore:
+    post:
+      tags: [système]
+      summary: Restaure une configuration (octets bruts)
+      parameters:
+        - name: X-Filename
+          in: header
+          schema: { type: string, default: config.sav }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        "200": { $ref: "#/components/responses/WriteSuccess" }
+        "403": { $ref: "#/components/responses/WriteDisabled" }
+
+  /api/v1/wifi:
+    get:
+      tags: [wifi]
+      summary: Configuration Wi-Fi, clients et WPS
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DomainResponse" }
+  /api/v1/wifi/clients:
+    get:
+      tags: [wifi]
+      summary: Appareils connectés
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DomainResponse" }
+  /api/v1/wifi/wps:
+    get:
+      tags: [wifi]
+      summary: État WPS
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DomainResponse" }
+    put:
+      tags: [wifi]
+      summary: Active/désactive WPS et son mode
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enable: { type: boolean }
+                use_pin_mode: { type: integer, enum: [0, 1] }
+                pin: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/WriteSuccess" }
+        "403": { $ref: "#/components/responses/WriteDisabled" }
+  /api/v1/wifi/radio:
+    put:
+      tags: [wifi]
+      summary: Règle la radio Wi-Fi
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WifiRadio" }
+      responses:
+        "200": { $ref: "#/components/responses/WriteSuccess" }
+        "403": { $ref: "#/components/responses/WriteDisabled" }
+  /api/v1/wifi/security:
+    put:
+      tags: [wifi, confirmations]
+      summary: Modifie SSID/sécurité (jeton requis)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WifiSecurity" }
+      responses:
+        "200": { $ref: "#/components/responses/WriteSuccess" }
+        "403": { $ref: "#/components/responses/ConfirmInvalid" }
+  /api/v1/wifi/wps/start:
+    post:
+      tags: [wifi]
+      summary: Démarre une session WPS PBC ou PIN
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                mode: { type: string, enum: [pbc, pin], default: pbc }
+                pin: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/WriteSuccess" }
+        "403": { $ref: "#/components/responses/WriteDisabled" }
+  /api/v1/wifi/wps/stop:
+    post:
+      tags: [wifi]
+      summary: Arrête WPS
+      responses:
+        "200": { $ref: "#/components/responses/WriteSuccess" }
+        "403": { $ref: "#/components/responses/WriteDisabled" }
+  /api/v1/wifi/password/generate:
+    post:
+      tags: [wifi]
+      summary: Génère une clé WPA2 aléatoire
+      responses:
+        "200": { $ref: "#/components/responses/WriteSuccess" }
+        "403": { $ref: "#/components/responses/WriteDisabled" }
+  /api/v1/wifi/mac-filter:
+    put:
+      tags: [wifi]
+      summary: Mode du filtre MAC
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                mode: { type: integer, enum: [0, 2] }
+      responses:
+        "200": { $ref: "#/components/responses/WriteSuccess" }
+        "403": { $ref: "#/components/responses/WriteDisabled" }
+  /api/v1/wifi/mac-filter/entries:
+    post:
+      tags: [wifi]
+      summary: Ajoute une adresse au filtre MAC
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mac]
+              properties:
+                mac: { type: string, example: "AA:BB:CC:DD:EE:FF" }
+                type: { type: string, enum: [white, black], default: white }
+                keyid: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/WriteSuccess" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/WriteDisabled" }
+  /api/v1/wifi/mac-filter/entries/{key}:
+    delete:
+      tags: [wifi]
+      summary: Supprime une entrée du filtre MAC
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/WriteSuccess" }
+        "403": { $ref: "#/components/responses/WriteDisabled" }
+
+  /api/v1/internet:
+    get:
+      tags: [internet]
+      summary: Statut 4G, APN, SIM et opérateurs
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DomainResponse" }
+  /api/v1/internet/status:
+    get:
+      tags: [internet]
+      summary: Statut réseau et quota
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DomainResponse" }
+  /api/v1/internet/apn:
+    get:
+      tags: [internet]
+      summary: Profils APN
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DomainResponse" }
+    put:
+      tags: [internet]
+      summary: Modifie un profil APN
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ApnSet" }
+      responses:
+        "200": { $ref: "#/components/responses/WriteSuccess" }
+        "403": { $ref: "#/components/responses/WriteDisabled" }
+  /api/v1/internet/sim:
+    get:
+      tags: [internet]
+      summary: Informations SIM
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DomainResponse" }
+  /api/v1/internet/usage:
+    get:
+      tags: [internet]
+      summary: Consommation de données
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DomainResponse" }
+  /api/v1/internet/usage/reset:
+    post:
+      tags: [internet]
+      summary: Remet à zéro les compteurs
+      responses:
+        "200": { $ref: "#/components/responses/WriteSuccess" }
+        "403": { $ref: "#/components/responses/WriteDisabled" }
+  /api/v1/internet/operators:
+    get:
+      tags: [internet]
+      summary: Réseaux/PLMN connus
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DomainResponse" }
+  /api/v1/internet/operators/scan:
+    post:
+      tags: [internet]
+      summary: Lance un balayage des réseaux
+      responses:
+        "200": { $ref: "#/components/responses/WriteSuccess" }
+        "403": { $ref: "#/components/responses/WriteDisabled" }
+  /api/v1/internet/operator:
+    put:
+      tags: [internet]
+      summary: Sélectionne un opérateur
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OperatorSet" }
+      responses:
+        "200": { $ref: "#/components/responses/WriteSuccess" }
+        "403": { $ref: "#/components/responses/WriteDisabled" }
+  /api/v1/internet/connect-mode:
+    put:
+      tags: [internet]
+      summary: Connexion automatique / roaming
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ConnectMode" }
+      responses:
+        "200": { $ref: "#/components/responses/WriteSuccess" }
+        "403": { $ref: "#/components/responses/WriteDisabled" }
+  /api/v1/internet/connect:
+    post:
+      tags: [internet]
+      summary: Connecte l'interface
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Interface" }
+      responses:
+        "200": { $ref: "#/components/responses/WriteSuccess" }
+        "403": { $ref: "#/components/responses/WriteDisabled" }
+  /api/v1/internet/disconnect:
+    post:
+      tags: [internet]
+      summary: Déconnecte l'interface
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Interface" }
+      responses:
+        "200": { $ref: "#/components/responses/WriteSuccess" }
+        "403": { $ref: "#/components/responses/WriteDisabled" }
+  /api/v1/internet/sim/pin:
+    post:
+      tags: [internet]
+      summary: Gère le PIN/PUK de la SIM
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: { type: string, enum: [enable, disable, unlock, unblock, change] }
+                pin: { type: string }
+                puk: { type: string }
+                new_pin: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/WriteSuccess" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/WriteDisabled" }
+
+  /api/v1/lan:
+    get:
+      tags: [lan]
+      summary: Configuration LAN et baux
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DomainResponse" }
+    put:
+      tags: [lan]
+      summary: Modifie LAN/DHCP
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LanSet" }
+      responses:
+        "200": { $ref: "#/components/responses/WriteSuccess" }
+        "403": { $ref: "#/components/responses/WriteDisabled" }
+  /api/v1/lan/leases:
+    get:
+      tags: [lan]
+      summary: Baux DHCP
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DomainResponse" }
+
+  /api/v1/firewall:
+    get:
+      tags: [pare-feu]
+      summary: Pare-feu complet
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DomainResponse" }
+    put:
+      tags: [pare-feu]
+      summary: Active/désactive le pare-feu
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FirewallSet" }
+      responses:
+        "200": { $ref: "#/components/responses/WriteSuccess" }
+        "403": { $ref: "#/components/responses/WriteDisabled" }
+  /api/v1/firewall/dmz:
+    put:
+      tags: [pare-feu]
+      summary: Configure la DMZ
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DmzSet" }
+      responses:
+        "200": { $ref: "#/components/responses/WriteSuccess" }
+        "403": { $ref: "#/components/responses/WriteDisabled" }
+  /api/v1/firewall/wan-access:
+    put:
+      tags: [pare-feu]
+      summary: Accès à l'administration depuis le WAN
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WanAccess" }
+      responses:
+        "200": { $ref: "#/components/responses/WriteSuccess" }
+        "403": { $ref: "#/components/responses/WriteDisabled" }
+  /api/v1/firewall/upnp:
+    put:
+      tags: [pare-feu]
+      summary: Active/désactive UPnP
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enable: { type: integer, enum: [0, 1, 2] }
+      responses:
+        "200": { $ref: "#/components/responses/WriteSuccess" }
+        "403": { $ref: "#/components/responses/WriteDisabled" }
+  /api/v1/firewall/port-forward:
+    get:
+      tags: [pare-feu]
+      summary: Redirections de ports
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DomainResponse" }
+    post:
+      tags: [pare-feu]
+      summary: Ajoute une redirection
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PortForward" }
+      responses:
+        "200": { $ref: "#/components/responses/WriteSuccess" }
+        "403": { $ref: "#/components/responses/WriteDisabled" }
+  /api/v1/firewall/port-forward/{tag}:
+    delete:
+      tags: [pare-feu]
+      summary: Supprime une redirection
+      parameters:
+        - name: tag
+          in: path
+          required: true
+          schema: { type: string, example: PF_0 }
+      responses:
+        "200": { $ref: "#/components/responses/WriteSuccess" }
+        "403": { $ref: "#/components/responses/WriteDisabled" }
+  /api/v1/firewall/ip-filter:
+    get:
+      tags: [pare-feu]
+      summary: Filtres IP
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DomainResponse" }
+    post:
+      tags: [pare-feu]
+      summary: Ajoute un filtre IP
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/IpFilter" }
+      responses:
+        "200": { $ref: "#/components/responses/WriteSuccess" }
+        "403": { $ref: "#/components/responses/WriteDisabled" }
+  /api/v1/firewall/ip-filter/{tag}:
+    delete:
+      tags: [pare-feu]
+      summary: Supprime un filtre IP
+      parameters:
+        - name: tag
+          in: path
+          required: true
+          schema: { type: string, example: IPF_0 }
+      responses:
+        "200": { $ref: "#/components/responses/WriteSuccess" }
+        "403": { $ref: "#/components/responses/WriteDisabled" }
+  /api/v1/firewall/url-filter:
+    get:
+      tags: [pare-feu]
+      summary: Filtre URL
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DomainResponse" }
+    put:
+      tags: [pare-feu]
+      summary: Configure le filtre URL
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enabled: { type: boolean }
+                keyword: { type: string, example: "adult,malware" }
+      responses:
+        "200": { $ref: "#/components/responses/WriteSuccess" }
+        "403": { $ref: "#/components/responses/WriteDisabled" }
+
+  /api/v1/apps:
+    get:
+      tags: [applications]
+      summary: SMS, USSD et diagnostics
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DomainResponse" }
+  /api/v1/apps/sms:
+    get:
+      tags: [applications]
+      summary: Boîte SMS, brouillons et capacité
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DomainResponse" }
+  /api/v1/apps/sms/send:
+    post:
+      tags: [applications]
+      summary: Envoie un SMS
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message]
+              properties:
+                phones:
+                  oneOf:
+                    - type: array
+                      items: { type: string }
+                    - type: string
+                phone: { type: string }
+                message: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/WriteSuccess" }
+        "403": { $ref: "#/components/responses/WriteDisabled" }
+  /api/v1/apps/sms/{tag}:
+    delete:
+      tags: [applications]
+      summary: Supprime un SMS
+      parameters:
+        - name: tag
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/WriteSuccess" }
+        "403": { $ref: "#/components/responses/WriteDisabled" }
+  /api/v1/apps/sms/{tag}/read:
+    post:
+      tags: [applications]
+      summary: Marque un SMS comme lu
+      parameters:
+        - name: tag
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/WriteSuccess" }
+        "403": { $ref: "#/components/responses/WriteDisabled" }
+  /api/v1/apps/ussd:
+    get:
+      tags: [applications]
+      summary: État et réponse USSD
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DomainResponse" }
+  /api/v1/apps/ussd/send:
+    post:
+      tags: [applications]
+      summary: Envoie un code USSD
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string, example: "*123#" }
+      responses:
+        "200": { $ref: "#/components/responses/WriteSuccess" }
+        "403": { $ref: "#/components/responses/WriteDisabled" }
+  /api/v1/apps/ussd/cancel:
+    post:
+      tags: [applications]
+      summary: Annule l'USSD
+      responses:
+        "200": { $ref: "#/components/responses/WriteSuccess" }
+        "403": { $ref: "#/components/responses/WriteDisabled" }
+  /api/v1/apps/diagnostics:
+    get:
+      tags: [applications]
+      summary: Derniers résultats ping/traceroute
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DomainResponse" }
+
+  /api/v1/actions/{action}/prepare:
+    post:
+      tags: [confirmations]
+      summary: Prépare une action sensible
+      parameters:
+        - name: action
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [system.reboot, system.factory-reset, wifi.security]
+      responses:
+        "200":
+          description: Jeton émis
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConfirmPrepare" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+  /api/v1/actions/{action}/commit:
+    post:
+      tags: [confirmations]
+      summary: Exécute une action sensible avec le jeton
+      parameters:
+        - name: action
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [system.reboot, system.factory-reset, wifi.security]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [confirm_token]
+              properties:
+                confirm_token: { type: string }
+                payload:
+                  type: object
+                  additionalProperties: true
+      responses:
+        "200": { $ref: "#/components/responses/WriteSuccess" }
+        "403": { $ref: "#/components/responses/ConfirmInvalid" }
+
+  /api/health:
+    get:
+      tags: [compatibilité]
+      summary: Ancien health (compatibilité)
+      responses:
+        "200": { description: OK }
+  /api/overview:
+    get:
+      tags: [compatibilité]
+      summary: Agrégat à plat pour l'ancien front
+      responses:
+        "200": { description: OK }
+  /api/audit:
+    get:
+      tags: [compatibilité]
+      summary: Ancien audit (compatibilité)
+      responses:
+        "200": { description: OK }
+  /api/info:
+    get:
+      tags: [compatibilité]
+      summary: Anciennes infos (compatibilité)
+      parameters:
+        - $ref: "#/components/parameters/Reveal"
+      responses:
+        "200": { description: OK }
+  /api/wifi:
+    get:
+      tags: [compatibilité]
+      summary: Ancienne vue Wi-Fi à plat (compatibilité)
+      parameters:
+        - $ref: "#/components/parameters/Reveal"
+      responses:
+        "200": { description: OK }
+  /api/logout:
+    post:
+      tags: [compatibilité]
+      summary: Ancienne déconnexion (compatibilité)
+      responses:
+        "200": { description: OK }
+
+components:
+  parameters:
+    Reveal:
+      name: reveal
+      in: query
+      description: Révèle les secrets (1 = oui).
+      schema: { type: integer, enum: [0, 1], default: 0 }
+
+  responses:
+    WriteSuccess:
+      description: Écriture acceptée
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/WriteOk" }
+    WriteDisabled:
+      description: Écritures désactivées (--allow-write requis)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    ConfirmInvalid:
+      description: Jeton absent, invalide, expiré ou déjà utilisé
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    BadRequest:
+      description: Requête invalide
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Unauthorized:
+      description: Session routeur expirée
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    BadGateway:
+      description: Erreur du routeur ou réseau
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code: { type: integer }
+            message: { type: string }
+    WriteOk:
+      type: object
+      properties:
+        ok: { type: boolean, example: true }
+        result:
+          type: object
+          additionalProperties: true
+    Health:
+      type: object
+      properties:
+        status: { type: string, example: ok }
+        mode: { type: string, enum: [demo, live] }
+        host: { type: string }
+        allow_write: { type: boolean }
+        version: { type: string, example: controller/1 }
+    Meta:
+      type: object
+      properties:
+        mode: { type: string, enum: [demo, live] }
+        host: { type: string }
+        user: { type: string }
+        allow_write: { type: boolean }
+        api: { type: string, example: controller/1 }
+        generated_at: { type: integer, format: int64 }
+    DomainResponse:
+      type: object
+      properties:
+        meta: { $ref: "#/components/schemas/Meta" }
+        data:
+          type: object
+          additionalProperties: true
+      additionalProperties: true
+    State:
+      type: object
+      properties:
+        meta: { $ref: "#/components/schemas/Meta" }
+        system: { type: object, additionalProperties: true }
+        wifi: { type: object, additionalProperties: true }
+        internet: { type: object, additionalProperties: true }
+        lan: { type: object, additionalProperties: true }
+        firewall: { type: object, additionalProperties: true }
+        applications: { type: object, additionalProperties: true }
+        audit: { $ref: "#/components/schemas/Audit" }
+    Audit:
+      type: object
+      properties:
+        score: { type: integer, minimum: 0, maximum: 100 }
+        grade: { type: string, enum: [A, B, C, D, E] }
+        findings:
+          type: array
+          items:
+            type: object
+            properties:
+              severity: { type: string, enum: [critique, eleve, moyen, info] }
+              title: { type: string }
+              detail: { type: string }
+              advice: { type: string }
+        counts:
+          type: object
+          properties:
+            critique: { type: integer }
+            eleve: { type: integer }
+            moyen: { type: integer }
+            info: { type: integer }
+    AuditResponse:
+      type: object
+      properties:
+        meta: { $ref: "#/components/schemas/Meta" }
+        audit: { $ref: "#/components/schemas/Audit" }
+    ConfirmPrepare:
+      type: object
+      properties:
+        confirm_token: { type: string }
+        action: { type: string }
+        warning: { type: string }
+        expires_in_seconds: { type: integer, example: 120 }
+    ConfirmToken:
+      type: object
+      required: [confirm_token]
+      properties:
+        confirm_token: { type: string }
+    ConfirmedPayload:
+      type: object
+      required: [confirm_token]
+      properties:
+        confirm_token: { type: string }
+        payload: { type: object, additionalProperties: true }
+    WifiRadio:
+      type: object
+      properties:
+        enable: { type: boolean, default: true }
+        channel: { type: integer, default: 1 }
+        mode: { type: integer, default: 2 }
+        width: { type: integer, default: 1 }
+    WifiSecurity:
+      allOf:
+        - $ref: "#/components/schemas/ConfirmToken"
+        - type: object
+          properties:
+            ssid: { type: string }
+            hidden: { type: boolean }
+            security: { type: integer, default: 3 }
+            wpa_auth: { type: integer, default: 5 }
+            passphrase: { type: string }
+            wep_key: { type: string }
+            wep_key_index: { type: integer }
+    TimeSet:
+      type: object
+      properties:
+        date: { type: string, example: "2026-12-09 16:30:00" }
+        enable: { type: integer }
+        timezone: { type: integer }
+        update_period: { type: integer }
+        server1: { type: string }
+        server2: { type: string }
+        server3: { type: string }
+        daylight_enable: { type: integer }
+        daylight_start_m: { type: integer }
+        daylight_start_w: { type: integer }
+        daylight_end_m: { type: integer }
+        daylight_end_w: { type: integer }
+    AccountSet:
+      type: object
+      properties:
+        username: { type: string }
+        password: { type: string }
+        login_timeout: { type: integer }
+    LanguageSet:
+      type: object
+      required: [language]
+      properties:
+        language: { type: integer }
+    ApnSet:
+      type: object
+      properties:
+        profile: { type: string, default: APN_0 }
+        type: { type: integer }
+        apn: { type: string }
+        username: { type: string }
+        password: { type: string }
+        auth: { type: integer }
+        pdp_type: { type: integer }
+    OperatorSet:
+      type: object
+      properties:
+        sel_mode: { type: integer, enum: [0, 1] }
+        name: { type: string }
+        mcc: { type: integer }
+        mnc: { type: integer }
+        rat: { type: string, default: "0x02" }
+    ConnectMode:
+      type: object
+      properties:
+        auto_connect: { type: boolean }
+        roaming: { type: boolean }
+        netpref: { type: string }
+    Interface:
+      type: object
+      properties:
+        interface: { type: string, default: lte }
+    LanSet:
+      type: object
+      properties:
+        ip: { type: string }
+        mask: { type: integer, default: 24 }
+        dhcp_enabled: { type: boolean }
+        start_ip: { type: string }
+        pool_size: { type: integer }
+    FirewallSet:
+      type: object
+      properties:
+        enabled: { type: boolean }
+        policy: { type: integer }
+    DmzSet:
+      type: object
+      properties:
+        enabled: { type: boolean }
+        ip: { type: string }
+    WanAccess:
+      type: object
+      properties:
+        allow: { type: integer, enum: [0, 1] }
+        port: { type: integer, default: 80 }
+    PortForward:
+      type: object
+      properties:
+        index: { type: integer, default: 0 }
+        ip: { type: string }
+        protocol: { type: integer, enum: [6, 17], default: 6 }
+        port1: { type: integer }
+        port2: { type: integer }
+    IpFilter:
+      type: object
+      properties:
+        section: { type: string, default: IPF_0 }
+        src_ip: { type: string }
+        src_ip_subnet: { type: string, default: 255.255.255.255 }
+        dst_ip: { type: string }
+        dst_ip_subnet: { type: string, default: 255.255.255.255 }
+        src_port1: { type: integer }
+        src_port2: { type: integer }
+        dst_port1: { type: integer }
+        dst_port2: { type: integer }
+        protocol: { type: integer }
+        enabled: { type: boolean, default: true }

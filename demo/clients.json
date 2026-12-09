@@ -1,0 +1,94 @@
+{
+  "wifi": {
+    "META": {
+      "mfilter_max": "10",
+      "easy_share": "0",
+      "max_sta_def": "10"
+    },
+    "WiFi": {
+      "turn_on": "1",
+      "ap_mode": "1"
+    },
+    "AP1": {
+      "enable": "1",
+      "ssid": "Wifi",
+      "channel": "1",
+      "ch_width": "1",
+      "bm_wlan_band": 1,
+      "bm_wlan_mode": 2,
+      "hidden": "0",
+      "max_sta": "10",
+      "security": "3",
+      "wpa_auth": "5",
+      "wpa_passphrase": "065610491057114908551053105010530548045605480552",
+      "wep_key_index": "0",
+      "wep_key": ""
+    },
+    "AP2": {
+      "enable": "0",
+      "ssid": "",
+      "channel": "0",
+      "ch_width": "0",
+      "bm_wlan_band": 0,
+      "bm_wlan_mode": 0,
+      "hidden": "0",
+      "max_sta": "0",
+      "security": "0",
+      "wpa_auth": "0",
+      "wpa_passphrase": "",
+      "wep_key_index": "0",
+      "wep_key": ""
+    },
+    "WPS": {
+      "enable": "1",
+      "configured": "2",
+      "use_pin_mode": "0",
+      "enrollee_pin": "12345670",
+      "wps_pin": ""
+    },
+    "MAC_Filter": {
+      "mode": "2"
+    },
+    "WiFi_2.4G_MAC_Filter": [
+      {
+        "mode": "2"
+      }
+    ],
+    "WiFi_5G_MAC_Filter": [
+      {
+        "mode": "2"
+      }
+    ],
+    "WiFi_STA": {
+      "turn_on": "0"
+    }
+  },
+  "WiFi_2.4G_clilist_num": "3",
+  "client_num": "3",
+  "clilist": [
+    {
+      "mac": "00:11:22:33:44:55",
+      "ip": "192.168.0.2",
+      "leasetm": "100",
+      "hname": "Akili-PC",
+      "remark_name": "",
+      "conntm": "129"
+    },
+    {
+      "mac": "AA:BB:CC:DD:EE:01",
+      "ip": "192.168.0.3",
+      "leasetm": "95",
+      "hname": "iPhone-de-Darling",
+      "remark_name": "",
+      "conntm": "3420"
+    },
+    {
+      "mac": "AA:BB:CC:DD:EE:02",
+      "ip": "192.168.0.5",
+      "leasetm": "80",
+      "hname": "TV-Salon",
+      "remark_name": "",
+      "conntm": "88400"
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+[package]
+name = "dlinkctl"
+version = "0.2.0"
+edition = "2021"
+description = "Console moderne (CLI + web) pour routeur D-Link DWR-932C"
+license = "MIT"
+
+[dependencies]
+anyhow = "1"
+axum = "0.7"
+clap = { version = "4", features = ["derive", "env"] }
+md5 = "0.7"
+rpassword = "7"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net"] }
+tower-http = { version = "0.5", features = ["fs"] }
+ureq = "2"

@@ -1,0 +1,13 @@
+{
+  "WiFi_STA": "0",
+  "NWSTAT": {
+    "enable": "0",
+    "quota_limit": "0",
+    "week_start": "0",
+    "recount_mday": "1",
+    "block_onlimit": "50",
+    "bm_sim_type": 2,
+    "bm_validity_period": "",
+    "bm_data_total": 150
+  }
+}

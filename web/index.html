@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="fr" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="dark light" />
+  <title>dlinkctl — Console du routeur</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Icônes (sprite SVG) -->
+  <svg class="sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="i-router" viewBox="0 0 24 24"><rect x="2" y="14" width="20" height="8" rx="2"/><path d="M6.5 18h.01M10 18h.01"/><path d="M12 14V8"/><path d="M8 8h8"/><path d="M9 5l3-3 3 3"/></symbol>
+    <symbol id="i-dashboard" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></symbol>
+    <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><path d="M12 20h.01"/></symbol>
+    <symbol id="i-devices" viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></symbol>
+    <symbol id="i-signal" viewBox="0 0 24 24"><path d="M2 20h.01"/><path d="M7 20v-4"/><path d="M12 20v-8"/><path d="M17 20V8"/><path d="M22 20V4"/></symbol>
+    <symbol id="i-network" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="16" y="16" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M1 1l22 22"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+    <symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></symbol>
+    <symbol id="i-chip" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M1 9h3M1 15h3M20 9h3M20 15h3"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></symbol>
+    <symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></symbol>
+    <symbol id="i-key" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="5.5"/><path d="M21 2l-9.6 9.6"/><path d="M15.5 7.5l3 3"/></symbol>
+  </svg>
+
+  <div class="orb orb-a"></div>
+  <div class="orb orb-b"></div>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-logo"><svg class="icon"><use href="#i-router"/></svg></div>
+        <div class="brand-text"><strong>dlinkctl</strong><span>console locale</span></div>
+      </div>
+
+      <nav class="nav" id="nav">
+        <button class="nav-link active" data-page="dashboard"><svg class="icon"><use href="#i-dashboard"/></svg><span>Tableau de bord</span></button>
+        <button class="nav-link" data-page="wifi"><svg class="icon"><use href="#i-wifi"/></svg><span>Wi-Fi</span></button>
+        <button class="nav-link" data-page="devices"><svg class="icon"><use href="#i-devices"/></svg><span>Appareils</span><span class="nav-count" id="nav-client-count">0</span></button>
+        <button class="nav-link" data-page="internet"><svg class="icon"><use href="#i-signal"/></svg><span>Internet 4G</span></button>
+        <button class="nav-link" data-page="network"><svg class="icon"><use href="#i-network"/></svg><span>Réseau local</span></button>
+        <button class="nav-link" data-page="security"><svg class="icon"><use href="#i-shield"/></svg><span>Sécurité</span></button>
+        <button class="nav-link" data-page="system"><svg class="icon"><use href="#i-settings"/></svg><span>Système</span></button>
+      </nav>
+
+      <div class="sidebar-foot">
+        <div class="mode-badge" id="mode-badge"><span class="dot"></span><span id="mode-text">connexion…</span></div>
+        <p>Interface locale · lecture seule</p>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="titles">
+          <h1 id="page-title">Tableau de bord</h1>
+          <p id="page-subtitle">Vue d'ensemble du routeur</p>
+        </div>
+        <div class="top-actions">
+          <span class="last-update" id="last-update">—</span>
+          <button class="icon-btn" id="refresh" title="Rafraîchir"><svg class="icon"><use href="#i-refresh"/></svg></button>
+          <button class="icon-btn" id="theme" title="Changer de thème"><svg class="icon"><use href="#i-moon"/></svg></button>
+        </div>
+      </header>
+
+      <div class="banner hidden" id="banner"></div>
+
+      <div class="skeleton" id="skeleton">
+        <div class="sk-card"></div><div class="sk-card"></div>
+        <div class="sk-card"></div><div class="sk-card"></div>
+        <div class="sk-card sk-tall"></div><div class="sk-card sk-tall"></div>
+      </div>
+
+      <div class="pages hidden" id="pages">
+        <!-- ============================ TABLEAU DE BORD ============================ -->
+        <section class="page active" id="page-dashboard">
+          <div class="hero card">
+            <div class="hero-left">
+              <span class="eyebrow">Routeur connecté</span>
+              <h2 id="hero-model">—</h2>
+              <p class="muted" id="hero-fw">—</p>
+              <div class="chips">
+                <span class="chip ok" id="chip-live"><span class="dot"></span> En ligne</span>
+                <span class="chip" id="chip-wifi">Wi-Fi</span>
+                <span class="chip" id="chip-wps">WPS</span>
+                <span class="chip" id="chip-wan">Admin WAN</span>
+              </div>
+            </div>
+            <div class="hero-right">
+              <div class="ring ring-sm" id="hero-ring" style="--pct:0">
+                <div class="ring-in"><span id="hero-score">—</span><small>score</small></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="stats">
+            <div class="stat card">
+              <div class="stat-icon"><svg class="icon"><use href="#i-devices"/></svg></div>
+              <div><span>Clients connectés</span><strong id="stat-clients">—</strong><small>appareils sur le Wi-Fi</small></div>
+            </div>
+            <div class="stat card">
+              <div class="stat-icon"><svg class="icon"><use href="#i-wifi"/></svg></div>
+              <div><span>Réseau Wi-Fi</span><strong id="stat-ssid">—</strong><small id="stat-channel">—</small></div>
+            </div>
+            <div class="stat card">
+              <div class="stat-icon"><svg class="icon"><use href="#i-network"/></svg></div>
+              <div><span>Passerelle LAN</span><strong id="stat-lan">—</strong><small id="stat-dhcp">—</small></div>
+            </div>
+            <div class="stat card">
+              <div class="stat-icon"><svg class="icon"><use href="#i-database"/></svg></div>
+              <div><span>Données mobiles</span><strong id="stat-data">—</strong><small id="stat-data-sub">—</small></div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head">
+                <h3><svg class="icon"><use href="#i-shield"/></svg> Sécurité</h3>
+                <button class="link" data-goto="security">Voir l'audit →</button>
+              </div>
+              <div class="score-row">
+                <div class="ring" id="score-ring" style="--pct:0">
+                  <div class="ring-in"><span id="score-value">—</span><small id="score-grade">—</small></div>
+                </div>
+                <div class="findings-mini" id="top-findings"></div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h3><svg class="icon"><use href="#i-devices"/></svg> Appareils</h3>
+                <button class="link" data-goto="devices">Tout voir →</button>
+              </div>
+              <div id="dash-clients"></div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head"><h3><svg class="icon"><use href="#i-database"/></svg> Consommation</h3><span class="pill" id="usage-pill">—</span></div>
+              <div class="usage-bar"><span id="usage-fill"></span></div>
+              <div class="usage-legend"><span id="usage-left">—</span><span id="usage-right">—</span></div>
+              <p class="muted" id="usage-note">—</p>
+            </div>
+            <div class="card">
+              <div class="card-head"><h3><svg class="icon"><use href="#i-chip"/></svg> Carte SIM</h3><button class="link" data-goto="internet">Détails →</button></div>
+              <dl class="kv" id="dash-sim"></dl>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============================ WI-FI ============================ -->
+        <section class="page" id="page-wifi">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head"><h3><svg class="icon"><use href="#i-wifi"/></svg> Réseau Wi-Fi</h3><span class="pill" id="wifi-status-pill">—</span></div>
+              <dl class="kv" id="wifi-kv"></dl>
+            </div>
+            <div class="card">
+              <div class="card-head"><h3><svg class="icon"><use href="#i-key"/></svg> Mot de passe</h3><span class="pill">WPA/WPA2</span></div>
+              <div class="secret-row">
+                <code id="wifi-password">•••••••••</code>
+                <button class="icon-btn" id="reveal-password" title="Afficher le mot de passe"><svg class="icon"><use href="#i-eye"/></svg></button>
+                <button class="icon-btn" id="copy-password" title="Copier"><svg class="icon"><use href="#i-copy"/></svg></button>
+              </div>
+              <p class="muted small">Décodé depuis la configuration du routeur. Ne le partage pas.</p>
+              <div class="notice warn hidden" id="wps-notice">
+                <svg class="icon"><use href="#i-alert"/></svg>
+                <span>WPS activé : le PIN peut être cassé par brute force. Désactive-le si possible.</span>
+              </div>
+              <dl class="kv" id="wps-kv"></dl>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><h3><svg class="icon"><use href="#i-devices"/></svg> Appareils connectés</h3><button class="link" data-goto="devices">Gérer →</button></div>
+            <div class="table-wrap">
+              <table><thead><tr><th>Appareil</th><th>IP</th><th>MAC</th><th>Connecté depuis</th></tr></thead><tbody id="wifi-clients"></tbody></table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============================ APPAREILS ============================ -->
+        <section class="page" id="page-devices">
+          <div class="card">
+            <div class="card-head">
+              <h3><svg class="icon"><use href="#i-devices"/></svg> Appareils <span class="pill" id="devices-count">0</span></h3>
+              <div class="search">
+                <svg class="icon"><use href="#i-search"/></svg>
+                <input id="client-search" type="search" placeholder="Rechercher un nom, une IP, une MAC…" autocomplete="off" />
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Appareil</th><th>Adresse IP</th><th>Adresse MAC</th><th>Connecté depuis</th><th>Bail</th><th></th></tr></thead>
+                <tbody id="clients-body"></tbody>
+              </table>
+            </div>
+            <p class="empty hidden" id="clients-empty">Aucun appareil ne correspond à cette recherche.</p>
+          </div>
+        </section>
+
+        <!-- ============================ INTERNET 4G ============================ -->
+        <section class="page" id="page-internet">
+          <div class="stats">
+            <div class="stat card"><div class="stat-icon"><svg class="icon"><use href="#i-signal"/></svg></div><div><span>Type de SIM</span><strong id="sim-type">—</strong><small>réseau mobile</small></div></div>
+            <div class="stat card"><div class="stat-icon"><svg class="icon"><use href="#i-database"/></svg></div><div><span>Quota</span><strong id="sim-quota">—</strong><small id="sim-quota-sub">—</small></div></div>
+            <div class="stat card"><div class="stat-icon"><svg class="icon"><use href="#i-globe"/></svg></div><div><span>Total data</span><strong id="sim-data">—</strong><small>autorisé par la SIM</small></div></div>
+            <div class="stat card"><div class="stat-icon"><svg class="icon"><use href="#i-clock"/></svg></div><div><span>Wi-Fi STA</span><strong id="sim-sta">—</strong><small>mode répéteur</small></div></div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head"><h3><svg class="icon"><use href="#i-chip"/></svg> Identifiants SIM</h3><button class="link" id="reveal-ids">Afficher</button></div>
+              <dl class="kv" id="sim-kv"></dl>
+              <p class="muted small">IMEI/IMSI masqués par défaut : ce sont des identifiants uniques de l'appareil et de la carte SIM.</p>
+            </div>
+            <div class="card">
+              <div class="card-head"><h3><svg class="icon"><use href="#i-globe"/></svg> Profils APN</h3></div>
+              <div id="apn-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============================ RÉSEAU LOCAL ============================ -->
+        <section class="page" id="page-network">
+          <div class="grid-2">
+            <div class="card"><div class="card-head"><h3><svg class="icon"><use href="#i-network"/></svg> Réseau local</h3></div><dl class="kv" id="lan-kv"></dl></div>
+            <div class="card"><div class="card-head"><h3><svg class="icon"><use href="#i-clock"/></svg> DHCP</h3></div><dl class="kv" id="dhcp-kv"></dl></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3><svg class="icon"><use href="#i-devices"/></svg> Bail DHCP actifs</h3><span class="pill" id="network-count">0</span></div>
+            <div class="table-wrap"><table><thead><tr><th>Appareil</th><th>IP</th><th>MAC</th><th>Bail (min)</th></tr></thead><tbody id="network-clients"></tbody></table></div>
+          </div>
+        </section>
+
+        <!-- ============================ SÉCURITÉ ============================ -->
+        <section class="page" id="page-security">
+          <div class="grid-2">
+            <div class="card score-card">
+              <div class="ring ring-lg" id="audit-ring" style="--pct:0">
+                <div class="ring-in"><span id="audit-score">—</span><small id="audit-grade">—</small></div>
+              </div>
+              <div class="score-copy">
+                <h3>Score de sécurité</h3>
+                <p class="muted" id="audit-summary">—</p>
+                <div class="counts" id="audit-counts"></div>
+              </div>
+            </div>
+            <div class="card"><div class="card-head"><h3><svg class="icon"><use href="#i-shield"/></svg> Pare-feu</h3></div><dl class="kv" id="firewall-kv"></dl></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3><svg class="icon"><use href="#i-alert"/></svg> Points d'attention</h3><span class="pill" id="findings-count">0</span></div>
+            <div class="findings" id="findings"></div>
+          </div>
+        </section>
+
+        <!-- ============================ SYSTÈME ============================ -->
+        <section class="page" id="page-system">
+          <div class="grid-2">
+            <div class="card"><div class="card-head"><h3><svg class="icon"><use href="#i-router"/></svg> Appareil</h3></div><dl class="kv" id="system-kv"></dl></div>
+            <div class="card">
+              <div class="card-head"><h3><svg class="icon"><use href="#i-lock"/></svg> Session</h3></div>
+              <dl class="kv" id="session-kv"></dl>
+              <div class="actions">
+                <button class="btn" id="btn-refresh-all"><svg class="icon"><use href="#i-refresh"/></svg> Tout rafraîchir</button>
+                <button class="btn danger" id="btn-logout"><svg class="icon"><use href="#i-logout"/></svg> Fermer la session</button>
+              </div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3><svg class="icon"><use href="#i-shield"/></svg> À propos</h3></div>
+            <p class="muted">dlinkctl 0.2 — console locale moderne pour routeur D-Link DWR-932C. Toutes les données restent sur cette machine : l'interface n'appelle aucun service externe. L'outil est en lecture seule et n'utilise que les API officielles de l'interface d'administration.</p>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <div class="toasts" id="toasts"></div>
+  <script src="app.js"></script>
+</body>
+</html>
