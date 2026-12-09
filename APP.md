@@ -158,7 +158,7 @@ DLINK_PASSWORD='<mot-de-passe>' ./target/release/controller --allow-write
 ## Installation
 
 ```bash
-git clone <url-du-dépôt>
+git clone https://github.com/Noe-akili/router-cli-rs.git
 cd router-cli-rs
 cargo build --release
 ./target/release/controller --demo --allow-write

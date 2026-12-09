@@ -1,5 +1,7 @@
 # DWR-932C — contrôleur, API et console
 
+Dépôt : <https://github.com/Noe-akili/router-cli-rs>
+
 Boîte à outils Rust pour administrer un routeur **D-Link DWR-932C**
 (firmware `01.08.DME`), en reproduisant le protocole de
 `http://192.168.0.1`.
