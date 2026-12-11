@@ -65,10 +65,7 @@ impl Router {
         let resp = self
             .agent
             .post(&url)
-            .send_form(&[
-                ("uname", self.user.as_str()),
-                ("passwd", digest.as_str()),
-            ])
+            .send_form(&[("uname", self.user.as_str()), ("passwd", digest.as_str())])
             .map_err(|e| match e {
                 ureq::Error::Status(code, _) => anyhow::anyhow!("login refusé (HTTP {code})"),
                 other => anyhow::anyhow!(
@@ -189,7 +186,10 @@ impl Router {
                     return Ok(serde_json::json!({ "cmd_status": "Success" }));
                 }
                 serde_json::from_str(&text).with_context(|| {
-                    format!("JSON invalide sur {path} : {}", &text[..text.len().min(160)])
+                    format!(
+                        "JSON invalide sur {path} : {}",
+                        &text[..text.len().min(160)]
+                    )
                 })
             }
             Err(ureq::Error::Status(401, _)) => {
@@ -219,7 +219,10 @@ impl Router {
                     return Ok(serde_json::json!({ "cmd_status": "Success" }));
                 }
                 serde_json::from_str(&text).with_context(|| {
-                    format!("JSON invalide sur {path} : {}", &text[..text.len().min(160)])
+                    format!(
+                        "JSON invalide sur {path} : {}",
+                        &text[..text.len().min(160)]
+                    )
                 })
             }
             Err(ureq::Error::Status(401, _)) => {
@@ -257,11 +260,9 @@ impl Router {
 }
 
 pub fn extract_sid(set_cookie: &str) -> Option<String> {
-    set_cookie.split(';').find_map(|part| {
-        part.trim()
-            .strip_prefix("qSessId=")
-            .map(|v| v.to_string())
-    })
+    set_cookie
+        .split(';')
+        .find_map(|part| part.trim().strip_prefix("qSessId=").map(|v| v.to_string()))
 }
 
 // ---------------------------------------------------------------------------
@@ -324,8 +325,18 @@ pub fn uri_encode(text: &str) -> String {
     let mut out = String::new();
     for byte in text.bytes() {
         match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'!'
-            | b'~' | b'*' | b'\'' | b'(' | b')' => out.push(byte as char),
+            b'A'..=b'Z'
+            | b'a'..=b'z'
+            | b'0'..=b'9'
+            | b'-'
+            | b'_'
+            | b'.'
+            | b'!'
+            | b'~'
+            | b'*'
+            | b'\''
+            | b'('
+            | b')' => out.push(byte as char),
             _ => out.push_str(&format!("%{byte:02X}")),
         }
     }
@@ -404,9 +415,18 @@ pub fn table(headers: &[&str], rows: &[Vec<String>]) -> String {
             .join("  ")
     };
     let mut out = String::new();
-    out.push_str(&fmt(&headers.iter().map(|s| s.to_string()).collect::<Vec<_>>()));
+    out.push_str(&fmt(&headers
+        .iter()
+        .map(|s| s.to_string())
+        .collect::<Vec<_>>()));
     out.push('\n');
-    out.push_str(&widths.iter().map(|w| "-".repeat(*w)).collect::<Vec<_>>().join("  "));
+    out.push_str(
+        &widths
+            .iter()
+            .map(|w| "-".repeat(*w))
+            .collect::<Vec<_>>()
+            .join("  "),
+    );
     for row in rows {
         out.push('\n');
         out.push_str(&fmt(row));

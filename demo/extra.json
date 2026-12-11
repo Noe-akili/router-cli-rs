@@ -50,17 +50,38 @@
       }
     ],
     "drafts": [],
-    "capacity": { "total": "50", "used": "2" }
+    "capacity": {
+      "total": "50",
+      "used": "2"
+    }
   },
-  "ussd": { "state": "idle", "response": "" },
+  "ussd": {
+    "state": "idle",
+    "response": ""
+  },
   "firmware": {
-    "state": { "state": "0", "percent": "0" },
+    "state": {
+      "state": "0",
+      "percent": "0"
+    },
     "fw_ver": "01.08.DME"
   },
-  "power": { "PWRMGR": { "enable": "0", "time": "10" } },
-  "lcd": { "lcd_status": { "enable": "1" } },
+  "power": {
+    "PWRMGR": {
+      "enable": "0",
+      "time": "10"
+    }
+  },
+  "lcd": {
+    "lcd_status": {
+      "enable": "1"
+    }
+  },
   "portfwd": {
-    "META": { "num_entries": "1", "max": "10" },
+    "META": {
+      "num_entries": "1",
+      "max": "10"
+    },
     "PF_0": {
       "inn_ip1": "192.168.0.2",
       "proto": "6",
@@ -69,8 +90,34 @@
     }
   },
   "ipfilter": {
-    "META": { "num_entries": "0", "max": "10" }
+    "META": {
+      "num_entries": "0",
+      "max": "10"
+    }
   },
-  "urlfilter": { "URL_Filter": { "enable": "0", "keyword": "" } },
-  "reboot": { "last_action": "" }
+  "urlfilter": {
+    "URL_Filter": {
+      "enable": "0",
+      "keyword": ""
+    }
+  },
+  "reboot": {
+    "last_action": ""
+  },
+  "plmn_list": [
+    {
+      "opname": "Opérateur A",
+      "mcc": "000",
+      "mnc": "01",
+      "rat": "8",
+      "stat": "1"
+    },
+    {
+      "opname": "Opérateur B",
+      "mcc": "000",
+      "mnc": "02",
+      "rat": "5",
+      "stat": "1"
+    }
+  ]
 }

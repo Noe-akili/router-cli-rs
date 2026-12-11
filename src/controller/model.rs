@@ -125,7 +125,7 @@ pub fn status_view(v: &Value) -> Value {
 pub fn firewall_view(v: &Value) -> Value {
     json!({
         "enabled": txt(v, "/Firewall/enable") == "1",
-        "policy": txt(v, "/Firewall/Policy"),
+        "policy": txt(v, "/Firewall/policy"),
         "vpn_pt": txt(v, "/Firewall/vpn_pt"),
         "dmz_enabled": txt(v, "/DMZ/enable") == "1",
         "dmz_ip": txt(v, "/DMZ/ip"),
@@ -205,7 +205,10 @@ pub fn assemble(meta: Value, b: &BTreeMap<String, Value>, reveal: bool) -> Value
     });
 
     // Champs de commodité pour l'interface.
-    system["uptime"] = get("up5s").pointer("/uptime").cloned().unwrap_or(Value::Null);
+    system["uptime"] = get("up5s")
+        .pointer("/uptime")
+        .cloned()
+        .unwrap_or(Value::Null);
 
     json!({
         "meta": meta,
@@ -220,6 +223,7 @@ pub fn assemble(meta: Value, b: &BTreeMap<String, Value>, reveal: bool) -> Value
             "apn": apn,
             "sim": get("apn").pointer("/modem/INFO").cloned().unwrap_or(Value::Null),
             "operators": get("plmn"),
+            "operator_list": get("plmnlist"),
         },
         "lan": {
             "config": lan,
@@ -250,8 +254,17 @@ pub fn assemble(meta: Value, b: &BTreeMap<String, Value>, reveal: bool) -> Value
 // ---------------------------------------------------------------------------
 
 const COMMON_PASSWORDS: &[&str] = &[
-    "123456", "1234567", "12345678", "123456789", "password", "admin",
-    "admin123", "root", "azerty", "motdepasse", "00000000", "11111111",
+    "123456",
+    "12345678",
+    "123456789",
+    "password",
+    "admin",
+    "admin123",
+    "root",
+    "azerty",
+    "motdepasse",
+    "00000000",
+    "11111111",
 ];
 
 fn year_from_modem(modem: &str) -> Option<i32> {

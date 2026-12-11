@@ -16,9 +16,7 @@ use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use tower_http::services::{ServeDir, ServeFile};
 
-use crate::controller::{
-    as_bool, as_i64, as_str, model, Config, Inner,
-};
+use crate::controller::{as_bool, as_i64, as_str, model, Config, Inner};
 use crate::{encode_passwd, uri_encode};
 
 // ---------------------------------------------------------------------------
@@ -31,7 +29,10 @@ pub struct App {
 }
 
 fn error(status: StatusCode, message: impl Into<String>) -> Response {
-    (status, Json(json!({ "error": { "code": status.as_u16(), "message": message.into() } })))
+    (
+        status,
+        Json(json!({ "error": { "code": status.as_u16(), "message": message.into() } })),
+    )
         .into_response()
 }
 
@@ -112,6 +113,7 @@ fn build_internet(b: &BTreeMap<String, Value>) -> Value {
         "apn": model::apn_view(get_raw(b, "apn")),
         "sim": get_raw(b, "apn").pointer("/modem/INFO").cloned().unwrap_or(Value::Null),
         "operators": get_raw(b, "plmn"),
+        "operator_list": get_raw(b, "plmnlist"),
     })
 }
 
@@ -222,7 +224,9 @@ async fn audit(State(app): State<App>) -> Response {
 async fn system(State(app): State<App>) -> Response {
     read_domain(
         app,
-        &["info", "account", "time", "firmware", "power", "lcd", "logs"],
+        &[
+            "info", "account", "time", "firmware", "power", "lcd", "logs",
+        ],
         build_system,
     )
     .await
@@ -254,7 +258,12 @@ async fn system_time(State(app): State<App>) -> Response {
 }
 
 async fn system_firmware(State(app): State<App>) -> Response {
-    read_domain(app, &["firmware"], |b| json!({ "firmware": get_raw(b, "firmware") })).await
+    read_domain(
+        app,
+        &["firmware"],
+        |b| json!({ "firmware": get_raw(b, "firmware") }),
+    )
+    .await
 }
 
 async fn wifi(State(app): State<App>) -> Response {
@@ -262,9 +271,11 @@ async fn wifi(State(app): State<App>) -> Response {
 }
 
 async fn wifi_clients(State(app): State<App>) -> Response {
-    read_domain(app, &["clients"], |b| {
-        json!({ "clients": model::clients_view(get_raw(b, "clients")) })
-    })
+    read_domain(
+        app,
+        &["clients"],
+        |b| json!({ "clients": model::clients_view(get_raw(b, "clients")) }),
+    )
     .await
 }
 
@@ -280,16 +291,20 @@ async fn internet(State(app): State<App>) -> Response {
 }
 
 async fn internet_status(State(app): State<App>) -> Response {
-    read_domain(app, &["status"], |b| {
-        json!({ "status": model::status_view(get_raw(b, "status")) })
-    })
+    read_domain(
+        app,
+        &["status"],
+        |b| json!({ "status": model::status_view(get_raw(b, "status")) }),
+    )
     .await
 }
 
 async fn internet_apn(State(app): State<App>) -> Response {
-    read_domain(app, &["apn"], |b| {
-        json!({ "apn": model::apn_view(get_raw(b, "apn")) })
-    })
+    read_domain(
+        app,
+        &["apn"],
+        |b| json!({ "apn": model::apn_view(get_raw(b, "apn")) }),
+    )
     .await
 }
 
@@ -301,14 +316,22 @@ async fn internet_sim(State(app): State<App>) -> Response {
 }
 
 async fn internet_usage(State(app): State<App>) -> Response {
-    read_domain(app, &["status"], |b| {
-        json!({ "usage": model::status_view(get_raw(b, "status")) })
-    })
+    read_domain(
+        app,
+        &["status"],
+        |b| json!({ "usage": model::status_view(get_raw(b, "status")) }),
+    )
     .await
 }
 
 async fn internet_operators(State(app): State<App>) -> Response {
-    read_domain(app, &["plmn"], |b| json!({ "operators": get_raw(b, "plmn") })).await
+    read_domain(app, &["plmn", "plmnlist"], |b| {
+        json!({
+            "operators": get_raw(b, "plmn"),
+            "operator_list": get_raw(b, "plmnlist"),
+        })
+    })
+    .await
 }
 
 async fn lan(State(app): State<App>) -> Response {
@@ -316,9 +339,11 @@ async fn lan(State(app): State<App>) -> Response {
 }
 
 async fn lan_leases(State(app): State<App>) -> Response {
-    read_domain(app, &["clients"], |b| {
-        json!({ "leases": model::clients_view(get_raw(b, "clients")) })
-    })
+    read_domain(
+        app,
+        &["clients"],
+        |b| json!({ "leases": model::clients_view(get_raw(b, "clients")) }),
+    )
     .await
 }
 
@@ -327,11 +352,21 @@ async fn firewall(State(app): State<App>) -> Response {
 }
 
 async fn firewall_port_forward(State(app): State<App>) -> Response {
-    read_domain(app, &["portfwd"], |b| json!({ "port_forward": get_raw(b, "portfwd") })).await
+    read_domain(
+        app,
+        &["portfwd"],
+        |b| json!({ "port_forward": get_raw(b, "portfwd") }),
+    )
+    .await
 }
 
 async fn firewall_ip_filter(State(app): State<App>) -> Response {
-    read_domain(app, &["ipfilter"], |b| json!({ "ip_filter": get_raw(b, "ipfilter") })).await
+    read_domain(
+        app,
+        &["ipfilter"],
+        |b| json!({ "ip_filter": get_raw(b, "ipfilter") }),
+    )
+    .await
 }
 
 async fn firewall_url_filter(State(app): State<App>) -> Response {
@@ -344,14 +379,26 @@ async fn firewall_url_filter(State(app): State<App>) -> Response {
 async fn apps(State(app): State<App>) -> Response {
     read_domain(
         app,
-        &["sms_inbox", "sms_drafts", "sms_capacity", "ussd", "ping", "tracert"],
+        &[
+            "sms_inbox",
+            "sms_drafts",
+            "sms_capacity",
+            "ussd",
+            "ping",
+            "tracert",
+        ],
         build_apps,
     )
     .await
 }
 
 async fn apps_sms(State(app): State<App>) -> Response {
-    read_domain(app, &["sms_inbox", "sms_drafts", "sms_capacity"], build_apps).await
+    read_domain(
+        app,
+        &["sms_inbox", "sms_drafts", "sms_capacity"],
+        build_apps,
+    )
+    .await
 }
 
 async fn apps_ussd(State(app): State<App>) -> Response {
@@ -399,7 +446,10 @@ async fn prepare(State(app): State<App>, Path(action): Path<String>) -> Response
 fn wifi_security_payload(body: &Value) -> Value {
     let mut ap1 = Map::new();
     ap1.insert("ssid".into(), json!(uri_encode(&as_str(body, "ssid", ""))));
-    ap1.insert("hidden".into(), json!(as_bool(body, "hidden", false) as i64));
+    ap1.insert(
+        "hidden".into(),
+        json!(as_bool(body, "hidden", false) as i64),
+    );
     ap1.insert("security".into(), json!(as_i64(body, "security", 3)));
     ap1.insert("wpa_auth".into(), json!(as_i64(body, "wpa_auth", 5)));
     if let Some(pass) = body.get("passphrase").and_then(Value::as_str) {
@@ -409,7 +459,10 @@ fn wifi_security_payload(body: &Value) -> Value {
         ap1.insert("wep_key".into(), json!(encode_passwd(key)));
     }
     if body.get("wep_key_index").is_some() {
-        ap1.insert("wep_key_index".into(), json!(as_i64(body, "wep_key_index", 0)));
+        ap1.insert(
+            "wep_key_index".into(),
+            json!(as_i64(body, "wep_key_index", 0)),
+        );
     }
     json!({ "CfgType": "wifi_ap", "AP1": Value::Object(ap1) })
 }
@@ -501,10 +554,16 @@ async fn wifi_wps_set(State(app): State<App>, Json(body): Json<Value>) -> Respon
     let mut payload = Map::new();
     payload.insert("CfgType".into(), json!("wps"));
     if body.get("enable").is_some() {
-        payload.insert("enable".into(), json!(as_bool(&body, "enable", true) as i64));
+        payload.insert(
+            "enable".into(),
+            json!(as_bool(&body, "enable", true) as i64),
+        );
     }
     if body.get("use_pin_mode").is_some() {
-        payload.insert("use_pin_mode".into(), json!(as_i64(&body, "use_pin_mode", 0)));
+        payload.insert(
+            "use_pin_mode".into(),
+            json!(as_i64(&body, "use_pin_mode", 0)),
+        );
     }
     if let Some(pin) = body.get("pin").and_then(Value::as_str) {
         payload.insert("enrollee_pin".into(), json!(pin));
@@ -577,13 +636,13 @@ async fn wifi_mac_add(State(app): State<App>, Json(body): Json<Value>) -> Respon
 }
 
 async fn wifi_mac_delete(State(app): State<App>, Path(key): Path<String>) -> Response {
+    // Le firmware attend `type: "del"` et `keyid` (clés séparées par des virgules).
     execute(
         app.inner.clone(),
         json!({
             "CfgType": "WiFi_2.4G_MAC_Filter_List",
-            "type": "delete",
-            "num": 1,
-            "keyid0": key,
+            "type": "del",
+            "keyid": key,
         }),
     )
     .await
@@ -644,19 +703,11 @@ async fn internet_disconnect(State(app): State<App>, Json(body): Json<Value>) ->
 }
 
 async fn internet_usage_reset(State(app): State<App>) -> Response {
-    execute(
-        app.inner.clone(),
-        json!({ "CfgType": "reset_netstat" }),
-    )
-    .await
+    execute(app.inner.clone(), json!({ "CfgType": "reset_netstat" })).await
 }
 
 async fn internet_scan(State(app): State<App>) -> Response {
-    execute(
-        app.inner.clone(),
-        json!({ "CfgType": "plmn_search" }),
-    )
-    .await
+    execute(app.inner.clone(), json!({ "CfgType": "plmn_search" })).await
 }
 
 async fn internet_operator(State(app): State<App>, Json(body): Json<Value>) -> Response {
@@ -854,9 +905,17 @@ async fn system_time_set(State(app): State<App>, Json(body): Json<Value>) -> Res
     }
     let mut sntp = Map::new();
     for key in [
-        "enable", "timezone", "update_period", "server1", "server2", "server3",
-        "daylight_enable", "daylight_start_m", "daylight_start_w",
-        "daylight_end_m", "daylight_end_w",
+        "enable",
+        "timezone",
+        "update_period",
+        "server1",
+        "server2",
+        "server3",
+        "daylight_enable",
+        "daylight_start_m",
+        "daylight_start_w",
+        "daylight_end_m",
+        "daylight_end_w",
     ] {
         if let Some(v) = body.get(key) {
             sntp.insert(key.to_string(), v.clone());
@@ -878,7 +937,10 @@ async fn system_account_set(State(app): State<App>, Json(body): Json<Value>) -> 
         device.insert("web_passwd".into(), json!(encode_passwd(pass)));
     }
     if body.get("login_timeout").is_some() {
-        device.insert("login_timeout".into(), json!(as_i64(&body, "login_timeout", 10)));
+        device.insert(
+            "login_timeout".into(),
+            json!(as_i64(&body, "login_timeout", 10)),
+        );
     }
     execute(
         app.inner.clone(),
@@ -941,10 +1003,7 @@ async fn upload_file(
         .and_then(|v| v.to_str().ok())
         .unwrap_or(default_name)
         .to_string();
-    let boundary = format!(
-        "----dlinkctl{}",
-        crate::controller::now_epoch()
-    );
+    let boundary = format!("----dlinkctl{}", crate::controller::now_epoch());
     let mut body = Vec::new();
     body.extend_from_slice(
         format!(
@@ -973,19 +1032,11 @@ async fn upload_file(
     }
 }
 
-async fn firmware_upload(
-    State(app): State<App>,
-    headers: HeaderMap,
-    bytes: Bytes,
-) -> Response {
+async fn firmware_upload(State(app): State<App>, headers: HeaderMap, bytes: Bytes) -> Response {
     upload_file(app, headers, bytes, "WebFUpload", "firmware.bin").await
 }
 
-async fn restore_upload(
-    State(app): State<App>,
-    headers: HeaderMap,
-    bytes: Bytes,
-) -> Response {
+async fn restore_upload(State(app): State<App>, headers: HeaderMap, bytes: Bytes) -> Response {
     upload_file(app, headers, bytes, "WebCFGUpload", "config.sav").await
 }
 
@@ -1031,6 +1082,83 @@ async fn sms_read(State(app): State<App>, Path(tag): Path<String>) -> Response {
     .await
 }
 
+fn sms_phones(body: &Value) -> String {
+    match body.get("phones") {
+        Some(Value::Array(items)) => items
+            .iter()
+            .filter_map(Value::as_str)
+            .collect::<Vec<_>>()
+            .join(","),
+        Some(Value::String(s)) => s.clone(),
+        _ => as_str(body, "phone", ""),
+    }
+}
+
+async fn sms_draft_save(State(app): State<App>, Json(body): Json<Value>) -> Response {
+    let tag = as_str(&body, "tag", "");
+    let (cmd, extra) = if tag.is_empty() {
+        ("add", json!({}))
+    } else {
+        ("edit", json!({ "tag": tag }))
+    };
+    let mut payload = json!({
+        "CfgType": "sms_action",
+        "type": "draft",
+        "cmd": cmd,
+        "msg": as_str(&body, "message", ""),
+        "phone_list": sms_phones(&body),
+    });
+    if let Some(map) = payload.as_object_mut() {
+        for (k, v) in extra.as_object().into_iter().flatten() {
+            map.insert(k.clone(), v.clone());
+        }
+    }
+    execute(app.inner.clone(), payload).await
+}
+
+async fn sms_draft_delete(State(app): State<App>, Path(tag): Path<String>) -> Response {
+    execute(
+        app.inner.clone(),
+        json!({ "CfgType": "sms_action", "type": "draft", "cmd": "del", "tag": tag }),
+    )
+    .await
+}
+
+// ---------------------------------------------------------------------------
+// Journal d'audit du contrôleur
+// ---------------------------------------------------------------------------
+
+#[derive(Deserialize)]
+struct JournalQuery {
+    #[serde(default)]
+    limit: Option<usize>,
+}
+
+async fn journal(State(app): State<App>, Query(q): Query<JournalQuery>) -> Response {
+    let limit = q.limit.unwrap_or(200).clamp(1, 2000);
+    let path = app.inner.cfg.data_dir.join("controller-audit.log");
+    let content = match std::fs::read_to_string(&path) {
+        Ok(c) => c,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    };
+    let mut entries: Vec<Value> = content
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| serde_json::from_str::<Value>(l).unwrap_or_else(|_| json!({ "raw": l })))
+        .collect();
+    let total = entries.len();
+    if entries.len() > limit {
+        entries = entries.split_off(total - limit);
+    }
+    Json(json!({
+        "meta": app.inner.meta(),
+        "total": total,
+        "entries": entries,
+    }))
+    .into_response()
+}
+
 async fn ussd_send(State(app): State<App>, Json(body): Json<Value>) -> Response {
     execute(
         app.inner.clone(),
@@ -1056,22 +1184,34 @@ async fn compat_overview(State(app): State<App>) -> Response {
     match tokio::task::spawn_blocking(move || {
         let snap = inner.snapshot(false);
         let mut wifi = snap["wifi"]["config"].clone();
-        wifi["wps_enabled"] = json!(snap.pointer("/wifi/wps/enable")
-            .map(|v| v.as_str() == Some("1") || v.as_i64() == Some(1))
+        wifi["wps_enabled"] = json!(snap
+            .pointer("/wifi/config/wps/enabled")
+            .and_then(Value::as_bool)
             .unwrap_or(false));
         wifi["wps_pin"] = snap
-            .pointer("/wifi/wps/pin")
+            .pointer("/wifi/config/wps/pin")
+            .cloned()
+            .unwrap_or(Value::Null);
+        wifi["mac_filter"] = snap
+            .pointer("/wifi/config/mac_filter")
             .cloned()
             .unwrap_or(Value::Null);
         json!({
             "meta": snap["meta"].clone(),
             "info": snap["system"]["info"].clone(),
+            "system": snap["system"].clone(),
             "wifi": wifi,
             "clients": snap["wifi"]["clients"].clone(),
             "lan": snap["lan"]["config"].clone(),
             "status": snap["internet"]["status"].clone(),
             "firewall": snap["firewall"]["config"].clone(),
+            "url_filter": snap["firewall"]["url_filter"].clone(),
+            "port_forward": snap["firewall"]["port_forward"].clone(),
+            "ip_filter": snap["firewall"]["ip_filter"].clone(),
             "apn": snap["internet"]["apn"].clone(),
+            "operators": snap["internet"]["operators"].clone(),
+            "operator_list": snap["internet"]["operator_list"].clone(),
+            "applications": snap["applications"].clone(),
             "audit": snap["audit"].clone(),
         })
     })
@@ -1084,9 +1224,9 @@ async fn compat_overview(State(app): State<App>) -> Response {
 
 async fn compat_audit(State(app): State<App>) -> Response {
     let inner = app.inner.clone();
-    match tokio::task::spawn_blocking(move || {
-        json!({ "meta": inner.meta(), "audit": inner.audit() })
-    })
+    match tokio::task::spawn_blocking(
+        move || json!({ "meta": inner.meta(), "audit": inner.audit() }),
+    )
     .await
     {
         Ok(v) => Json(v).into_response(),
@@ -1105,11 +1245,12 @@ async fn compat_wifi(State(app): State<App>, Query(q): Query<RevealQuery>) -> Re
         } else {
             json!("")
         };
-        wifi["wps_enabled"] = json!(snap.pointer("/wifi/wps/enable")
-            .map(|v| v.as_str() == Some("1") || v.as_i64() == Some(1))
+        wifi["wps_enabled"] = json!(snap
+            .pointer("/wifi/config/wps/enabled")
+            .and_then(Value::as_bool)
             .unwrap_or(false));
         wifi["wps_pin"] = snap
-            .pointer("/wifi/wps/pin")
+            .pointer("/wifi/config/wps/pin")
             .cloned()
             .unwrap_or(Value::Null);
         json!({ "meta": snap["meta"].clone(), "wifi": wifi })
@@ -1139,6 +1280,7 @@ pub fn router(inner: Arc<Inner>) -> Router {
         .route("/session/logout", post(logout))
         .route("/state", get(state))
         .route("/audit", get(audit))
+        .route("/journal", get(journal))
         // lectures
         .route("/system", get(system))
         .route("/system/info", get(system_info))
@@ -1210,6 +1352,8 @@ pub fn router(inner: Arc<Inner>) -> Router {
         .route("/system/restore", post(restore_upload))
         // applications
         .route("/apps/sms/send", post(sms_send))
+        .route("/apps/sms/drafts", post(sms_draft_save))
+        .route("/apps/sms/drafts/:tag", delete(sms_draft_delete))
         .route("/apps/sms/:tag", delete(sms_delete))
         .route("/apps/sms/:tag/read", post(sms_read))
         .route("/apps/ussd/send", post(ussd_send))
@@ -1235,12 +1379,19 @@ pub async fn serve(cfg: Config) -> Result<()> {
     let app = router(inner);
 
     let listener = tokio::net::TcpListener::bind(&cfg.bind).await?;
-    println!("controller — passerelle routeur ({})", if cfg.demo { "démo" } else { "live" });
+    println!(
+        "controller — passerelle routeur ({})",
+        if cfg.demo { "démo" } else { "live" }
+    );
     println!("  ➜  http://{}", cfg.bind);
     println!("  routeur : {} (utilisateur {})", cfg.host, cfg.user);
     println!(
         "  écritures : {}",
-        if cfg.allow_write { "AUTORISÉES" } else { "désactivées (--allow-write)" }
+        if cfg.allow_write {
+            "AUTORISÉES"
+        } else {
+            "désactivées (--allow-write)"
+        }
     );
     if !cfg.bind.starts_with("127.0.0.1") && !cfg.bind.starts_with("localhost") {
         eprintln!(

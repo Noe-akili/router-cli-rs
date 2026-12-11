@@ -57,7 +57,7 @@ Documentation complète :
 | Réseau local | adresse LAN, masque, DHCP, baux |
 | Pare-feu | pare-feu, politique, DMZ, accès WAN, UPnP, redirections de ports, filtres IP et URL |
 | Applications | SMS (envoi, lecture, suppression), USSD, diagnostics ping/traceroute |
-| Audit | score de sécurité, secrets masqués, état agrégé |
+| Audit | score de sécurité, secrets masqués, état agrégé, journal des écritures (`/api/v1/journal`) |
 
 L'interface web existante (`web/`) est servie par `controller` et utilise les
 routes de compatibilité `/api/overview`, `/api/audit`, `/api/wifi`, etc.

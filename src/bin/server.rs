@@ -35,8 +35,17 @@ const DEMO_FIREWALL: &str = include_str!("../../demo/firewall.json");
 const DEMO_ACCOUNT: &str = include_str!("../../demo/account.json");
 
 const COMMON_PASSWORDS: &[&str] = &[
-    "123456", "1234567", "12345678", "123456789", "password", "admin",
-    "admin123", "root", "azerty", "motdepasse", "00000000", "11111111",
+    "123456",
+    "12345678",
+    "123456789",
+    "password",
+    "admin",
+    "admin123",
+    "root",
+    "azerty",
+    "motdepasse",
+    "00000000",
+    "11111111",
 ];
 
 // ---------------------------------------------------------------------------
@@ -67,7 +76,10 @@ impl Inner {
             return demo_raw(key).ok_or_else(|| anyhow!("donnée de démo absente : {key}"));
         }
 
-        let mut st = self.state.lock().map_err(|_| anyhow!("verrou empoisonné"))?;
+        let mut st = self
+            .state
+            .lock()
+            .map_err(|_| anyhow!("verrou empoisonné"))?;
 
         if let Some((t, v)) = st.cache.get(key) {
             if t.elapsed() < Duration::from_secs(5) {
@@ -75,7 +87,12 @@ impl Inner {
             }
         }
 
-        if st.router.as_ref().map(|r| r.needs_relogin()).unwrap_or(true) {
+        if st
+            .router
+            .as_ref()
+            .map(|r| r.needs_relogin())
+            .unwrap_or(true)
+        {
             let mut r = Dlink::new(&self.host, &self.user, &self.password);
             r.login()?;
             st.router = Some(r);
@@ -419,9 +436,7 @@ fn api_error(code: StatusCode, e: anyhow::Error) -> Response {
     (code, Json(json!({ "error": e.to_string() }))).into_response()
 }
 
-fn respond(
-    res: std::result::Result<Result<Value>, tokio::task::JoinError>,
-) -> Response {
+fn respond(res: std::result::Result<Result<Value>, tokio::task::JoinError>) -> Response {
     match res {
         Ok(Ok(v)) => Json(v).into_response(),
         Ok(Err(e)) => api_error(StatusCode::BAD_GATEWAY, e),
@@ -433,17 +448,16 @@ async fn api_health(State(app): State<App>) -> Response {
     let inner = app.inner.clone();
     let host = inner.host.clone();
     if inner.demo {
-        return Json(json!({ "status": "ok", "mode": "demo", "host": host }))
-            .into_response();
+        return Json(json!({ "status": "ok", "mode": "demo", "host": host })).into_response();
     }
-    let res = tokio::task::spawn_blocking(move || inner.get("info", "DynUpdate=about_sys"))
-        .await;
+    let res = tokio::task::spawn_blocking(move || inner.get("info", "DynUpdate=about_sys")).await;
     match res {
-        Ok(Ok(_)) => Json(json!({ "status": "ok", "mode": "live", "host": host }))
-            .into_response(),
+        Ok(Ok(_)) => Json(json!({ "status": "ok", "mode": "live", "host": host })).into_response(),
         Ok(Err(e)) => (
             StatusCode::BAD_GATEWAY,
-            Json(json!({ "status": "error", "mode": "live", "host": host, "error": e.to_string() })),
+            Json(
+                json!({ "status": "error", "mode": "live", "host": host, "error": e.to_string() }),
+            ),
         )
             .into_response(),
         Err(e) => api_error(StatusCode::INTERNAL_SERVER_ERROR, anyhow!(e)),

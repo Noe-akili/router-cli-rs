@@ -6,13 +6,20 @@ use anyhow::Result;
 use clap::{Parser, Subcommand};
 use serde_json::{json, Value};
 
-use dlinkctl::{
-    decode_passwd, human_duration, mask, s, table, Router, DEFAULT_HOST, DEFAULT_USER,
-};
+use dlinkctl::{decode_passwd, human_duration, mask, s, table, Router, DEFAULT_HOST, DEFAULT_USER};
 
 const COMMON_PASSWORDS: &[&str] = &[
-    "123456", "1234567", "12345678", "123456789", "password", "admin",
-    "admin123", "root", "azerty", "motdepasse", "00000000", "11111111",
+    "123456",
+    "12345678",
+    "123456789",
+    "password",
+    "admin",
+    "admin123",
+    "root",
+    "azerty",
+    "motdepasse",
+    "00000000",
+    "11111111",
 ];
 
 // ---------------------------------------------------------------------------
@@ -115,11 +122,27 @@ fn show_wifi(data: &Value, show_password: bool) {
         vec!["Actif".into(), yes_no(s(data, "/wifi/AP1/enable"))],
         vec!["Canal".into(), s(data, "/wifi/AP1/channel").into()],
         vec!["SSID caché".into(), yes_no(s(data, "/wifi/AP1/hidden"))],
-        vec!["Sécurité (code)".into(), s(data, "/wifi/AP1/security").into()],
-        vec!["Auth WPA (code)".into(), s(data, "/wifi/AP1/wpa_auth").into()],
+        vec![
+            "Sécurité (code)".into(),
+            s(data, "/wifi/AP1/security").into(),
+        ],
+        vec![
+            "Auth WPA (code)".into(),
+            s(data, "/wifi/AP1/wpa_auth").into(),
+        ],
         vec!["Mot de passe".into(), shown],
-        vec!["WPS".into(), if wps_on { "activé".into() } else { "désactivé".into() }],
-        vec!["Code PIN WPS".into(), s(data, "/wifi/WPS/enrollee_pin").into()],
+        vec![
+            "WPS".into(),
+            if wps_on {
+                "activé".into()
+            } else {
+                "désactivé".into()
+            },
+        ],
+        vec![
+            "Code PIN WPS".into(),
+            s(data, "/wifi/WPS/enrollee_pin").into(),
+        ],
         vec!["Clients max".into(), s(data, "/wifi/AP1/max_sta").into()],
     ];
     println!("{}", table(&["Champ", "Valeur"], &rows));
@@ -150,7 +173,11 @@ fn show_clients(data: &Value) {
                 continue;
             }
             rows.push(vec![
-                if s(c, "/hname") == "-" { "-".into() } else { s(c, "/hname").into() },
+                if s(c, "/hname") == "-" {
+                    "-".into()
+                } else {
+                    s(c, "/hname").into()
+                },
                 s(c, "/ip").into(),
                 s(c, "/mac").into(),
                 human_duration(s(c, "/conntm")),
@@ -179,7 +206,10 @@ fn show_lan(data: &Value) {
         vec!["DHCP".into(), yes_no(s(data, "/lan/DHCP4S/enable"))],
         vec!["Début plage".into(), s(data, "/lan/DHCP4S/start_ip").into()],
         vec!["Nb adresses".into(), s(data, "/lan/DHCP4S/num").into()],
-        vec!["Bail".into(), human_duration(s(data, "/lan/DHCP4S/inflease"))],
+        vec![
+            "Bail".into(),
+            human_duration(s(data, "/lan/DHCP4S/inflease")),
+        ],
     ];
     println!("{}", table(&["Champ", "Valeur"], &rows));
 }
@@ -202,7 +232,10 @@ fn show_apn(data: &Value) {
             ]);
         }
     }
-    println!("{}", table(&["Profil", "APN", "Utilisateur", "Auth"], &rows));
+    println!(
+        "{}",
+        table(&["Profil", "APN", "Utilisateur", "Auth"], &rows)
+    );
 }
 
 fn show_status(data: &Value) {
@@ -210,9 +243,15 @@ fn show_status(data: &Value) {
         vec!["Wi-Fi STA".into(), s(data, "/WiFi_STA").into()],
         vec!["Quota activé".into(), s(data, "/NWSTAT/enable").into()],
         vec!["Limite (Mo)".into(), s(data, "/NWSTAT/quota_limit").into()],
-        vec!["Bloquer au-delà de (%)".into(), s(data, "/NWSTAT/block_onlimit").into()],
+        vec![
+            "Bloquer au-delà de (%)".into(),
+            s(data, "/NWSTAT/block_onlimit").into(),
+        ],
         vec!["Type SIM".into(), s(data, "/NWSTAT/bm_sim_type").into()],
-        vec!["Total data (Mo)".into(), s(data, "/NWSTAT/bm_data_total").into()],
+        vec![
+            "Total data (Mo)".into(),
+            s(data, "/NWSTAT/bm_data_total").into(),
+        ],
     ];
     println!("{}", table(&["Champ", "Valeur"], &rows));
 }
@@ -222,8 +261,14 @@ fn show_firewall(data: &Value) {
         vec!["Pare-feu".into(), yes_no(s(data, "/Firewall/enable"))],
         vec!["DMZ".into(), yes_no(s(data, "/DMZ/enable"))],
         vec!["DMZ IP".into(), s(data, "/DMZ/ip").into()],
-        vec!["Admin depuis WAN (IPv4)".into(), s(data, "/WAN_ACCESS/v4_allow").into()],
-        vec!["Admin depuis WAN (IPv6)".into(), s(data, "/WAN_ACCESS/v6_allow").into()],
+        vec![
+            "Admin depuis WAN (IPv4)".into(),
+            s(data, "/WAN_ACCESS/v4_allow").into(),
+        ],
+        vec![
+            "Admin depuis WAN (IPv6)".into(),
+            s(data, "/WAN_ACCESS/v6_allow").into(),
+        ],
         vec!["Port admin".into(), s(data, "/WAN_ACCESS/port").into()],
         vec!["UPnP (code)".into(), s(data, "/Upnp/enable").into()],
     ];

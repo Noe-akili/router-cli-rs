@@ -34,6 +34,11 @@
     <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></symbol>
     <symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></symbol>
     <symbol id="i-key" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="5.5"/><path d="M21 2l-9.6 9.6"/><path d="M15.5 7.5l3 3"/></symbol>
+    <symbol id="i-message" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 9l4 3-4 3"/><path d="M13 15h5"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/></symbol>
+    <symbol id="i-power" viewBox="0 0 24 24"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><path d="M12 2v10"/></symbol>
   </svg>
 
   <div class="orb orb-a"></div>
@@ -53,12 +58,14 @@
         <button class="nav-link" data-page="internet"><svg class="icon"><use href="#i-signal"/></svg><span>Internet 4G</span></button>
         <button class="nav-link" data-page="network"><svg class="icon"><use href="#i-network"/></svg><span>Réseau local</span></button>
         <button class="nav-link" data-page="security"><svg class="icon"><use href="#i-shield"/></svg><span>Sécurité</span></button>
+        <button class="nav-link" data-page="applications"><svg class="icon"><use href="#i-message"/></svg><span>Applications</span></button>
         <button class="nav-link" data-page="system"><svg class="icon"><use href="#i-settings"/></svg><span>Système</span></button>
+        <button class="nav-link" data-page="journal"><svg class="icon"><use href="#i-terminal"/></svg><span>Journal</span></button>
       </nav>
 
       <div class="sidebar-foot">
         <div class="mode-badge" id="mode-badge"><span class="dot"></span><span id="mode-text">connexion…</span></div>
-        <p>Interface locale · lecture seule</p>
+        <p id="foot-mode">Interface locale</p>
       </div>
     </aside>
 
@@ -76,6 +83,10 @@
       </header>
 
       <div class="banner hidden" id="banner"></div>
+      <div class="lock-banner hidden" id="write-notice">
+        <svg class="icon"><use href="#i-lock"/></svg>
+        <span>Écritures désactivées. Relance <code>controller</code> avec <code>--allow-write</code> pour modifier le routeur. Toutes les données restent en lecture seule.</span>
+      </div>
 
       <div class="skeleton" id="skeleton">
         <div class="sk-card"></div><div class="sk-card"></div>
@@ -184,6 +195,113 @@
             </div>
           </div>
 
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head"><h3><svg class="icon"><use href="#i-signal"/></svg> Radio</h3></div>
+              <div class="form-grid">
+                <label class="field check"><input type="checkbox" id="f-wifi-enable" /><span>Wi-Fi activé</span></label>
+                <label class="field"><span>Canal</span><select id="f-wifi-channel"></select></label>
+                <label class="field"><span>Mode 802.11</span>
+                  <select id="f-wifi-mode">
+                    <option value="0">802.11 b seul</option>
+                    <option value="3">802.11 g seul</option>
+                    <option value="4">802.11 n seul</option>
+                    <option value="1">802.11 b/g mixte</option>
+                    <option value="2">802.11 b/g/n mixte</option>
+                  </select>
+                </label>
+                <label class="field"><span>Largeur de canal</span>
+                  <select id="f-wifi-width">
+                    <option value="0">HT20 (20 MHz)</option>
+                    <option value="2">HT40 (40 MHz)</option>
+                    <option value="1">HT20/40 mixte</option>
+                  </select>
+                </label>
+              </div>
+              <div class="form-actions">
+                <button class="btn primary" data-write="wifi-radio">Appliquer la radio</button>
+              </div>
+              <p class="hint">Changer le canal peut déconnecter brièvement les appareils.</p>
+            </div>
+
+            <div class="card">
+              <div class="card-head"><h3><svg class="icon"><use href="#i-lock"/></svg> Sécurité Wi-Fi</h3></div>
+              <div class="form-grid">
+                <label class="field"><span>SSID</span><input type="text" id="f-wifi-ssid" maxlength="32" autocomplete="off" /></label>
+                <label class="field check"><input type="checkbox" id="f-wifi-hidden" /><span>SSID caché</span></label>
+                <label class="field"><span>Protection</span>
+                  <select id="f-wifi-security">
+                    <option value="1">Aucune</option>
+                    <option value="2">WEP</option>
+                    <option value="3">WPA/WPA2</option>
+                  </select>
+                </label>
+                <label class="field"><span>Authentification</span>
+                  <select id="f-wifi-wpa-auth">
+                    <option value="5">Auto (WPA ou WPA2)</option>
+                    <option value="4">WPA2 / AES</option>
+                    <option value="3">WPA2 / TKIP</option>
+                    <option value="2">WPA / AES</option>
+                    <option value="1">WPA / TKIP</option>
+                  </select>
+                </label>
+                <label class="field"><span>Phrase de passe</span><input type="password" id="f-wifi-pass" maxlength="64" autocomplete="new-password" /></label>
+                <label class="field"><span>Clé WEP</span><input type="text" id="f-wifi-wep" autocomplete="off" /></label>
+              </div>
+              <div class="form-actions">
+                <button class="btn primary" data-write="wifi-security">Enregistrer (confirmation)</button>
+                <button class="btn" data-write="wifi-genkey">Générer une clé</button>
+              </div>
+              <p class="hint">La modification de la sécurité peut déconnecter tous les appareils. Une confirmation est demandée.</p>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head"><h3><svg class="icon"><use href="#i-key"/></svg> WPS</h3></div>
+              <div class="form-grid">
+                <label class="field check"><input type="checkbox" id="f-wps-enable" /><span>WPS activé</span></label>
+                <label class="field"><span>Mode</span>
+                  <select id="f-wps-pin-mode">
+                    <option value="0">Bouton (PBC)</option>
+                    <option value="1">Code PIN</option>
+                  </select>
+                </label>
+                <label class="field"><span>Code PIN</span><input type="text" id="f-wps-pin" maxlength="8" autocomplete="off" /></label>
+              </div>
+              <div class="form-actions">
+                <button class="btn primary" data-write="wps-save">Enregistrer</button>
+                <button class="btn" data-write="wps-pbc">Démarrer PBC</button>
+                <button class="btn" data-write="wps-pin-start">Démarrer PIN</button>
+                <button class="btn danger" data-write="wps-stop">Arrêter</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head"><h3><svg class="icon"><use href="#i-shield"/></svg> Filtre MAC</h3><span class="pill" id="mac-mode-pill">—</span></div>
+              <div class="form-grid two">
+                <label class="field"><span>Mode</span>
+                  <select id="f-mac-mode">
+                    <option value="0">Désactivé</option>
+                    <option value="2">Activé (liste)</option>
+                  </select>
+                </label>
+                <label class="field"><span>Type d'entrée</span>
+                  <select id="f-mac-type">
+                    <option value="white">Liste blanche (autoriser)</option>
+                    <option value="black">Liste noire (bloquer)</option>
+                  </select>
+                </label>
+                <label class="field"><span>Adresse MAC</span><input type="text" id="f-mac-addr" placeholder="aa:bb:cc:dd:ee:ff" autocomplete="off" /></label>
+              </div>
+              <div class="form-actions">
+                <button class="btn primary" data-write="mac-save">Appliquer le mode</button>
+                <button class="btn" data-write="mac-add">Ajouter l'adresse</button>
+              </div>
+              <div class="list" id="mac-list"></div>
+            </div>
+          </div>
+
           <div class="card">
             <div class="card-head"><h3><svg class="icon"><use href="#i-devices"/></svg> Appareils connectés</h3><button class="link" data-goto="devices">Gérer →</button></div>
             <div class="table-wrap">
@@ -228,9 +346,90 @@
               <p class="muted small">IMEI/IMSI masqués par défaut : ce sont des identifiants uniques de l'appareil et de la carte SIM.</p>
             </div>
             <div class="card">
-              <div class="card-head"><h3><svg class="icon"><use href="#i-globe"/></svg> Profils APN</h3></div>
+              <div class="card-head"><h3><svg class="icon"><use href="#i-globe"/></svg> Profils APN</h3><button class="link" data-goto="internet">Modifier →</button></div>
               <div id="apn-list"></div>
             </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head"><h3><svg class="icon"><use href="#i-power"/></svg> Connexion mobile</h3><span class="pill" id="inet-state-pill">—</span></div>
+              <p class="hint" id="inet-state-text">—</p>
+              <div class="form-actions">
+                <button class="btn primary" data-write="inet-connect">Connecter</button>
+                <button class="btn danger" data-write="inet-disconnect">Déconnecter</button>
+                <button class="btn" data-write="usage-reset">Réinitialiser la consommation</button>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-head"><h3><svg class="icon"><use href="#i-settings"/></svg> Mode de connexion</h3></div>
+              <div class="form-grid">
+                <label class="field check"><input type="checkbox" id="f-inet-auto" /><span>Connexion automatique</span></label>
+                <label class="field check"><input type="checkbox" id="f-inet-roaming" /><span>Itinérance autorisée</span></label>
+                <label class="field"><span>Préférence réseau</span>
+                  <select id="f-inet-netpref">
+                    <option value="0">Auto</option>
+                    <option value="6">4G</option>
+                    <option value="7">3G</option>
+                    <option value="8">2G</option>
+                  </select>
+                </label>
+              </div>
+              <div class="form-actions"><button class="btn primary" data-write="inet-cnmode">Enregistrer</button></div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head"><h3><svg class="icon"><use href="#i-globe"/></svg> Modifier un profil APN</h3></div>
+              <div class="form-grid">
+                <label class="field"><span>Profil</span><select id="f-apn-profile"></select></label>
+                <label class="field"><span>APN</span><input type="text" id="f-apn-name" autocomplete="off" placeholder="internet" /></label>
+                <label class="field"><span>Utilisateur</span><input type="text" id="f-apn-username" autocomplete="off" /></label>
+                <label class="field"><span>Mot de passe</span><input type="password" id="f-apn-password" autocomplete="new-password" /></label>
+                <label class="field"><span>Authentification</span>
+                  <select id="f-apn-auth">
+                    <option value="0">Aucune</option>
+                    <option value="1">PAP</option>
+                    <option value="2">CHAP</option>
+                    <option value="3">Auto (PAP &amp; CHAP)</option>
+                  </select>
+                </label>
+                <label class="field"><span>Type PDP</span>
+                  <select id="f-apn-pdp"><option value="0">IPv4</option><option value="1">IPv6</option><option value="2">IPv4/IPv6</option></select>
+                </label>
+              </div>
+              <div class="form-actions"><button class="btn primary" data-write="apn-save">Enregistrer l'APN</button></div>
+            </div>
+
+            <div class="card">
+              <div class="card-head"><h3><svg class="icon"><use href="#i-signal"/></svg> Opérateur</h3></div>
+              <p class="hint">Recherche des réseaux disponibles, puis sélection manuelle.</p>
+              <div class="form-actions">
+                <button class="btn" data-write="op-scan">Rechercher des réseaux</button>
+              </div>
+              <div class="list" id="op-list"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><h3><svg class="icon"><use href="#i-lock"/></svg> Code PIN de la SIM</h3></div>
+            <div class="form-grid">
+              <label class="field"><span>Action</span>
+                <select id="f-pin-action">
+                  <option value="unlock">Déverrouiller</option>
+                  <option value="enable">Activer le PIN</option>
+                  <option value="disable">Désactiver le PIN</option>
+                  <option value="unblock">Débloquer (PUK)</option>
+                  <option value="change">Changer le PIN</option>
+                </select>
+              </label>
+              <label class="field"><span>PIN actuel</span><input type="password" id="f-pin-code" maxlength="8" autocomplete="off" /></label>
+              <label class="field"><span>PUK</span><input type="text" id="f-pin-puk" maxlength="12" autocomplete="off" /></label>
+              <label class="field"><span>Nouveau PIN</span><input type="password" id="f-pin-new" maxlength="8" autocomplete="new-password" /></label>
+            </div>
+            <div class="form-actions"><button class="btn danger" data-write="pin-apply">Appliquer</button></div>
+            <p class="hint">Attention : un nombre limité de tentatives PIN/PUK est autorisé par la SIM.</p>
           </div>
         </section>
 
@@ -240,8 +439,28 @@
             <div class="card"><div class="card-head"><h3><svg class="icon"><use href="#i-network"/></svg> Réseau local</h3></div><dl class="kv" id="lan-kv"></dl></div>
             <div class="card"><div class="card-head"><h3><svg class="icon"><use href="#i-clock"/></svg> DHCP</h3></div><dl class="kv" id="dhcp-kv"></dl></div>
           </div>
+
           <div class="card">
-            <div class="card-head"><h3><svg class="icon"><use href="#i-devices"/></svg> Bail DHCP actifs</h3><span class="pill" id="network-count">0</span></div>
+            <div class="card-head"><h3><svg class="icon"><use href="#i-settings"/></svg> Configuration LAN</h3></div>
+            <div class="form-grid">
+              <label class="field"><span>Adresse du routeur</span><input type="text" id="f-lan-ip" placeholder="192.168.0.1" autocomplete="off" /></label>
+              <label class="field"><span>Masque (CIDR)</span>
+                <select id="f-lan-mask">
+                  <option value="24">/24 — 255.255.255.0</option>
+                  <option value="16">/16 — 255.255.0.0</option>
+                  <option value="8">/8 — 255.0.0.0</option>
+                </select>
+              </label>
+              <label class="field check"><input type="checkbox" id="f-lan-dhcp" /><span>DHCP activé</span></label>
+              <label class="field"><span>Début de plage</span><input type="text" id="f-lan-start" placeholder="192.168.0.2" autocomplete="off" /></label>
+              <label class="field"><span>Taille du pool</span><input type="number" id="f-lan-pool" min="1" max="253" /></label>
+            </div>
+            <div class="form-actions"><button class="btn primary" data-write="lan-save">Enregistrer le LAN</button></div>
+            <p class="hint">Modifier l'adresse LAN coupe la connexion : reconnecte-toi sur la nouvelle adresse.</p>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><h3><svg class="icon"><use href="#i-devices"/></svg> Baux DHCP actifs</h3><span class="pill" id="network-count">0</span></div>
             <div class="table-wrap"><table><thead><tr><th>Appareil</th><th>IP</th><th>MAC</th><th>Bail (min)</th></tr></thead><tbody id="network-clients"></tbody></table></div>
           </div>
         </section>
@@ -261,9 +480,138 @@
             </div>
             <div class="card"><div class="card-head"><h3><svg class="icon"><use href="#i-shield"/></svg> Pare-feu</h3></div><dl class="kv" id="firewall-kv"></dl></div>
           </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head"><h3><svg class="icon"><use href="#i-shield"/></svg> Filtrage</h3></div>
+              <div class="form-grid">
+                <label class="field check"><input type="checkbox" id="f-fw-enabled" /><span>Pare-feu activé</span></label>
+                <label class="field"><span>Politique par défaut</span>
+                  <select id="f-fw-policy"><option value="0">Autoriser</option><option value="1">Bloquer</option></select>
+                </label>
+                <label class="field check"><input type="checkbox" id="f-dmz-enabled" /><span>DMZ activée</span></label>
+                <label class="field"><span>IP de la DMZ</span><input type="text" id="f-dmz-ip" autocomplete="off" /></label>
+                <label class="field"><span>Accès admin WAN</span>
+                  <select id="f-wan-allow"><option value="0">Fermé</option><option value="1">Ouvert</option></select>
+                </label>
+                <label class="field"><span>Port admin WAN</span><input type="number" id="f-wan-port" min="1" max="65535" /></label>
+              </div>
+              <div class="form-actions">
+                <button class="btn primary" data-write="fw-save">Enregistrer le filtrage</button>
+                <button class="btn" data-write="dmz-save">Enregistrer la DMZ</button>
+                <button class="btn danger" data-write="wan-save">Appliquer l'accès WAN</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head"><h3><svg class="icon"><use href="#i-globe"/></svg> UPnP &amp; filtrage d'URL</h3></div>
+              <div class="form-grid">
+                <label class="field"><span>UPnP</span>
+                  <select id="f-upnp-enable"><option value="0">Désactivé</option><option value="1">Activé</option><option value="2">Activé (mode 2)</option></select>
+                </label>
+                <label class="field check"><input type="checkbox" id="f-url-enabled" /><span>Filtrage d'URL activé</span></label>
+                <label class="field"><span>Mots-clés (séparés par des virgules)</span><input type="text" id="f-url-keywords" autocomplete="off" /></label>
+              </div>
+              <div class="form-actions">
+                <button class="btn" data-write="upnp-save">Enregistrer UPnP</button>
+                <button class="btn primary" data-write="url-save">Enregistrer le filtre d'URL</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head"><h3><svg class="icon"><use href="#i-network"/></svg> Redirection de ports</h3></div>
+              <div class="list" id="pf-list"></div>
+              <fieldset class="field-set">
+                <legend>Ajouter une redirection</legend>
+                <div class="form-grid">
+                  <label class="field"><span>IP interne</span><input type="text" id="f-pf-ip" autocomplete="off" /></label>
+                  <label class="field"><span>Protocole</span>
+                    <select id="f-pf-proto"><option value="6">TCP</option><option value="17">UDP</option></select>
+                  </label>
+                  <label class="field"><span>Port externe</span><input type="number" id="f-pf-port1" min="1" max="65535" /></label>
+                  <label class="field"><span>Port interne</span><input type="number" id="f-pf-port2" min="1" max="65535" /></label>
+                </div>
+                <div class="form-actions"><button class="btn primary" data-write="pf-add">Ajouter</button></div>
+              </fieldset>
+            </div>
+
+            <div class="card">
+              <div class="card-head"><h3><svg class="icon"><use href="#i-lock"/></svg> Filtre IP</h3></div>
+              <div class="list" id="ipf-list"></div>
+              <fieldset class="field-set">
+                <legend>Ajouter une règle</legend>
+                <div class="form-grid">
+                  <label class="field"><span>IP source</span><input type="text" id="f-ipf-src" autocomplete="off" /></label>
+                  <label class="field"><span>Masque source</span><input type="text" id="f-ipf-srcmask" placeholder="255.255.255.255" autocomplete="off" /></label>
+                  <label class="field"><span>IP destination</span><input type="text" id="f-ipf-dst" autocomplete="off" /></label>
+                  <label class="field"><span>Masque destination</span><input type="text" id="f-ipf-dstmask" placeholder="255.255.255.255" autocomplete="off" /></label>
+                  <label class="field"><span>Protocole</span>
+                    <select id="f-ipf-proto"><option value="0">Tous</option><option value="6">TCP</option><option value="17">UDP</option></select>
+                  </label>
+                  <label class="field"><span>Port source min/max</span>
+                    <div class="inline-row"><input type="number" id="f-ipf-sport1" min="0" max="65535" /><input type="number" id="f-ipf-sport2" min="0" max="65535" /></div>
+                  </label>
+                  <label class="field"><span>Port dest. min/max</span>
+                    <div class="inline-row"><input type="number" id="f-ipf-dport1" min="0" max="65535" /><input type="number" id="f-ipf-dport2" min="0" max="65535" /></div>
+                  </label>
+                  <label class="field check"><input type="checkbox" id="f-ipf-enabled" /><span>Règle active</span></label>
+                </div>
+                <div class="form-actions"><button class="btn primary" data-write="ipf-add">Ajouter la règle</button></div>
+              </fieldset>
+            </div>
+          </div>
+
           <div class="card">
             <div class="card-head"><h3><svg class="icon"><use href="#i-alert"/></svg> Points d'attention</h3><span class="pill" id="findings-count">0</span></div>
             <div class="findings" id="findings"></div>
+          </div>
+        </section>
+
+        <!-- ============================ APPLICATIONS ============================ -->
+        <section class="page" id="page-applications">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head"><h3><svg class="icon"><use href="#i-message"/></svg> Messages reçus</h3><span class="pill" id="sms-count">0</span></div>
+              <div class="list" id="sms-inbox"></div>
+            </div>
+            <div class="card">
+              <div class="card-head"><h3><svg class="icon"><use href="#i-message"/></svg> Envoyer un SMS</h3></div>
+              <div class="form-grid">
+                <label class="field"><span>Destinataire(s)</span><input type="text" id="f-sms-phones" placeholder="+24160000000, …" autocomplete="off" /></label>
+              </div>
+              <label class="field" style="margin-top:12px"><span>Message</span><textarea id="f-sms-msg" maxlength="160" placeholder="Votre message…"></textarea></label>
+              <div class="form-actions">
+                <button class="btn primary" data-write="sms-send">Envoyer</button>
+                <button class="btn" data-write="sms-draft">Enregistrer en brouillon</button>
+              </div>
+              <p class="hint" id="sms-capacity">—</p>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head"><h3><svg class="icon"><use href="#i-message"/></svg> Brouillons</h3></div>
+              <div class="list" id="sms-drafts"></div>
+            </div>
+            <div class="card">
+              <div class="card-head"><h3><svg class="icon"><use href="#i-terminal"/></svg> Code USSD</h3><span class="pill" id="ussd-state">—</span></div>
+              <div class="inline-row">
+                <label class="field"><span>Code</span><input type="text" id="f-ussd-code" placeholder="*100#" autocomplete="off" /></label>
+              </div>
+              <div class="form-actions">
+                <button class="btn primary" data-write="ussd-send">Envoyer</button>
+                <button class="btn danger" data-write="ussd-cancel">Annuler</button>
+              </div>
+              <p class="hint" id="ussd-result">—</p>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><h3><svg class="icon"><use href="#i-terminal"/></svg> Diagnostics</h3><button class="link" id="diag-refresh">Rafraîchir</button></div>
+            <p class="muted small">Derniers résultats disponibles sur le routeur (ping / traceroute).</p>
+            <pre class="code-block" id="diag-out">—</pre>
           </div>
         </section>
 
@@ -280,9 +628,107 @@
               </div>
             </div>
           </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head"><h3><svg class="icon"><use href="#i-clock"/></svg> Date, heure &amp; NTP</h3></div>
+              <div class="form-grid">
+                <label class="field"><span>Date/heure manuelle</span><input type="text" id="f-time-date" placeholder="2026-12-10 18:30:00" autocomplete="off" /></label>
+                <label class="field check"><input type="checkbox" id="f-sntp-enable" /><span>Synchronisation NTP</span></label>
+                <label class="field"><span>Fuseau horaire</span>
+                  <select id="f-timezone">
+                    <option value="0">UTC</option>
+                    <option value="1">UTC+1 (Europe/Afrique centrale)</option>
+                    <option value="2">UTC+2</option>
+                    <option value="3">UTC+3</option>
+                    <option value="4">UTC-5</option>
+                    <option value="5">UTC-8</option>
+                  </select>
+                </label>
+                <label class="field"><span>Serveur NTP</span><input type="text" id="f-sntp-server" autocomplete="off" /></label>
+              </div>
+              <div class="form-actions">
+                <button class="btn" data-write="time-date">Régler la date</button>
+                <button class="btn primary" data-write="time-ntp">Enregistrer NTP</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head"><h3><svg class="icon"><use href="#i-key"/></svg> Compte administrateur</h3></div>
+              <div class="form-grid">
+                <label class="field"><span>Identifiant</span><input type="text" id="f-acc-user" autocomplete="username" /></label>
+                <label class="field"><span>Nouveau mot de passe</span><input type="password" id="f-acc-pass" autocomplete="new-password" placeholder="laisser vide pour conserver" /></label>
+                <label class="field"><span>Délai d'expiration (min)</span><input type="number" id="f-acc-timeout" min="1" max="1440" /></label>
+                <label class="field"><span>Langue de l'interface</span>
+                  <select id="f-language"><option value="0">Français</option><option value="1">English</option><option value="2">Español</option></select>
+                </label>
+              </div>
+              <div class="form-actions">
+                <button class="btn primary" data-write="acc-save">Enregistrer le compte</button>
+                <button class="btn" data-write="lang-save">Enregistrer la langue</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head"><h3><svg class="icon"><use href="#i-power"/></svg> Économie d'énergie &amp; écran</h3></div>
+              <div class="form-grid">
+                <label class="field check"><input type="checkbox" id="f-power-enable" /><span>Économie d'énergie</span></label>
+                <label class="field"><span>Délai (min)</span><input type="number" id="f-power-time" min="0" max="120" /></label>
+                <label class="field check"><input type="checkbox" id="f-lcd-enable" /><span>Afficheur LCD activé</span></label>
+              </div>
+              <div class="form-actions">
+                <button class="btn primary" data-write="power-save">Enregistrer l'énergie</button>
+                <button class="btn" data-write="lcd-save">Enregistrer l'écran</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head"><h3><svg class="icon"><use href="#i-database"/></svg> Sauvegarde &amp; firmware</h3></div>
+              <div class="form-actions">
+                <button class="btn" data-write="backup">Exporter la configuration</button>
+              </div>
+              <fieldset class="field-set">
+                <legend>Mettre à jour le firmware</legend>
+                <label class="field"><span>Fichier firmware</span><input type="file" id="f-firmware" accept=".bin,.img,.fw" /></label>
+                <div class="form-actions"><button class="btn primary" data-write="fw-upload">Téléverser le firmware</button></div>
+              </fieldset>
+              <fieldset class="field-set">
+                <legend>Restaurer une configuration</legend>
+                <label class="field"><span>Fichier de sauvegarde</span><input type="file" id="f-restore" accept=".sav,.bin,.cfg" /></label>
+                <div class="form-actions"><button class="btn danger" data-write="restore">Restaurer</button></div>
+              </fieldset>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><h3><svg class="icon"><use href="#i-alert"/></svg> Actions critiques</h3></div>
+            <p class="muted small">Ces actions coupent le réseau et exigent une confirmation à usage unique (120 s).</p>
+            <div class="form-actions">
+              <button class="btn danger" data-write="reboot">Redémarrer le routeur</button>
+              <button class="btn danger" data-write="factory-reset">Réinitialisation usine</button>
+            </div>
+          </div>
+
           <div class="card">
             <div class="card-head"><h3><svg class="icon"><use href="#i-shield"/></svg> À propos</h3></div>
-            <p class="muted">dlinkctl 0.2 — console locale moderne pour routeur D-Link DWR-932C. Toutes les données restent sur cette machine : l'interface n'appelle aucun service externe. L'outil est en lecture seule et n'utilise que les API officielles de l'interface d'administration.</p>
+            <p class="muted">dlinkctl 0.3 — console locale moderne pour routeur D-Link DWR-932C. Toutes les données restent sur cette machine : l'interface n'appelle aucun service externe. Les écritures passent par les API officielles du routeur et sont journalisées.</p>
+          </div>
+        </section>
+
+        <!-- ============================ JOURNAL ============================ -->
+        <section class="page" id="page-journal">
+          <div class="card">
+            <div class="card-head">
+              <h3><svg class="icon"><use href="#i-terminal"/></svg> Journal d'audit du contrôleur</h3>
+              <div class="settings-links">
+                <span class="pill" id="journal-count">—</span>
+                <button class="link" id="journal-refresh">Rafraîchir</button>
+              </div>
+            </div>
+            <p class="muted small">Chaque écriture est consignée avec les secrets expurgés. Fichier : <code>controller-audit.log</code>.</p>
+            <div id="journal-list"></div>
           </div>
         </section>
       </div>
@@ -290,6 +736,7 @@
   </div>
 
   <div class="toasts" id="toasts"></div>
+  <div id="modal-host"></div>
   <script src="app.js"></script>
 </body>
 </html>

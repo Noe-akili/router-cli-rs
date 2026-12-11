@@ -1,7 +1,7 @@
 'use strict';
 
 /* ==========================================================================
-   dlinkctl — interface web
+   dlinkctl — interface web (lecture + écritures contrôlées)
    ========================================================================== */
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -20,13 +20,15 @@ const PAGE_META = {
   devices: ['Appareils', 'Clients connectés au routeur'],
   internet: ['Internet 4G', 'Carte SIM, APN et consommation'],
   network: ['Réseau local', 'LAN, DHCP et adresses'],
-  security: ['Sécurité', 'Audit et configuration du pare-feu'],
-  system: ['Système', 'Appareil et session'],
+  security: ['Sécurité', 'Audit, pare-feu et filtrage'],
+  applications: ['Applications', 'SMS, USSD et diagnostics'],
+  system: ['Système', 'Appareil, session et maintenance'],
+  journal: ["Journal", "Historique des écritures du contrôleur"],
 };
 
 const SEVERITY_LABEL = { critique: 'Critique', eleve: 'Élevé', moyen: 'Moyen', info: 'Info' };
 const SEVERITY_RANK = { critique: 0, eleve: 1, moyen: 2, info: 3 };
-const SECURITY_LABEL = { '0': 'Ouvert', '1': 'WEP', '2': 'WPA', '3': 'WPA/WPA2', '4': 'WPA2' };
+const SECURITY_LABEL = { '0': 'Aucune', '1': 'Aucune', '2': 'WEP', '3': 'WPA/WPA2', '4': 'WPA2' };
 
 const state = {
   data: null,
@@ -38,21 +40,36 @@ const state = {
   ids: null,
   lastUpdate: 0,
   filter: '',
+  formsReady: false,
+  journal: null,
+  journalTotal: 0,
+  selectedOperator: null,
 };
 
 /* ------------------------------ API ------------------------------------- */
 
 async function api(path, opts = {}) {
-  const res = await fetch(path, {
-    headers: { Accept: 'application/json' },
-    ...opts,
-  });
+  const headers = { Accept: 'application/json', ...(opts.headers || {}) };
+  if (opts.body && typeof opts.body === 'string' && !headers['Content-Type']) {
+    headers['Content-Type'] = 'application/json';
+  }
+  const res = await fetch(path, { ...opts, headers });
   let body = null;
   try { body = await res.json(); } catch (_) { /* ignore */ }
   if (!res.ok) {
-    throw new Error((body && body.error) || `Erreur HTTP ${res.status}`);
+    const msg = body && body.error
+      ? (typeof body.error === 'string' ? body.error : (body.error.message || `Erreur HTTP ${res.status}`))
+      : `Erreur HTTP ${res.status}`;
+    throw new Error(msg);
   }
   return body;
+}
+
+const apiWrite = (path, method, body) =>
+  api(path, { method, body: JSON.stringify(body || {}) });
+
+function writesEnabled() {
+  return !!(state.data && state.data.meta && state.data.meta.allow_write);
 }
 
 /* ------------------------------ Utilitaires ----------------------------- */
@@ -101,9 +118,21 @@ function yesNo(v) {
   return v ? '<span class="pill ok">Oui</span>' : '<span class="pill">Non</span>';
 }
 
+function fmtTime(ts) {
+  if (!ts) return '—';
+  const d = new Date(Number(ts) * 1000);
+  return Number.isNaN(d.getTime()) ? String(ts) : d.toLocaleString('fr-FR');
+}
+
+const val = (id) => { const e = $('#' + id); return e ? String(e.value).trim() : ''; };
+const checked = (id) => { const e = $('#' + id); return !!(e && e.checked); };
+const num = (id) => { const n = parseInt(val(id), 10); return Number.isNaN(n) ? 0 : n; };
+const setVal = (id, v) => { const e = $('#' + id); if (e) e.value = v ?? ''; };
+const setChecked = (id, v) => { const e = $('#' + id); if (e) e.checked = !!v; };
+
 /* ------------------------------ Rendu global ---------------------------- */
 
-function renderAll() {
+function renderAll(forceForms = false) {
   if (!state.data) return;
   renderDashboard();
   renderWifi();
@@ -111,7 +140,13 @@ function renderAll() {
   renderInternet();
   renderNetwork();
   renderSecurity();
+  renderApplications();
   renderSystem();
+  if (forceForms || !state.formsReady) {
+    populateForms();
+    state.formsReady = true;
+  }
+  applyWriteState();
 }
 
 function setMode(mode) {
@@ -131,6 +166,20 @@ function setMode(mode) {
   }
 }
 
+function applyWriteState() {
+  const allowed = writesEnabled();
+  const notice = $('#write-notice');
+  if (notice) notice.classList.toggle('hidden', allowed);
+  const foot = $('#foot-mode');
+  if (foot) foot.textContent = allowed ? 'Interface locale · écriture active' : 'Interface locale · lecture seule';
+  $$('[data-write]').forEach((btn) => {
+    // Les lectures (scan d'opérateurs) restent disponibles en lecture seule.
+    if (!allowed && btn.dataset.write !== 'op-scan') btn.disabled = true;
+  });
+  const scan = $('[data-write="op-scan"]');
+  if (scan) scan.disabled = false;
+}
+
 function updateLastUpdate() {
   const el = $('#last-update');
   if (!el) return;
@@ -146,7 +195,7 @@ function showBanner(message) {
     <button id="banner-retry">Réessayer</button>`;
   el.classList.remove('hidden');
   const retry = $('#banner-retry');
-  if (retry) retry.addEventListener('click', () => loadAll({ skeleton: true }));
+  if (retry) retry.addEventListener('click', () => loadAll({ skeleton: true, forceForms: true }));
 }
 
 function hideBanner() {
@@ -191,7 +240,7 @@ async function copyText(text) {
 
 /* ------------------------------ Chargement ------------------------------ */
 
-async function loadAll({ skeleton = false } = {}) {
+async function loadAll({ skeleton = false, forceForms = false } = {}) {
   if (skeleton) setLoading(true);
   const btn = $('#refresh');
   if (btn) btn.classList.add('spin');
@@ -218,7 +267,7 @@ async function loadAll({ skeleton = false } = {}) {
     state.lastUpdate = Date.now();
     state.revealPwd = false;
     state.pwd = null;
-    renderAll();
+    renderAll(forceForms);
     setMode(state.data.meta.mode);
     hideBanner();
   } catch (err) {
@@ -327,6 +376,11 @@ function renderDashboard() {
 
 /* ------------------------------ Wi-Fi ----------------------------------- */
 
+function ap1Raw() {
+  const raw = state.data && state.data.wifi && state.data.wifi.raw;
+  return (raw && raw.wifi && raw.wifi.AP1) || {};
+}
+
 function renderWifi() {
   const d = state.data;
   if (!d) return;
@@ -346,7 +400,7 @@ function renderWifi() {
     ['Sécurité', `${esc(SECURITY_LABEL[wifi.security_code] || 'Code ' + wifi.security_code)} <span class="pill">code ${esc(wifi.security_code)}</span>`],
     ['Authentification', `PSK <span class="pill">code ${esc(wifi.wpa_auth_code)}</span>`],
     ['Clients max', esc(wifi.max_sta)],
-    ['Mode AP', wifi.ap_mode === '1' ? 'Point d’accès' : 'Répéteur'] ,
+    ['Mode AP', wifi.ap_mode === '1' ? 'Point d’accès' : 'Répéteur'],
   ]);
 
   const pwdEl = $('#wifi-password');
@@ -367,6 +421,8 @@ function renderWifi() {
     ['Code PIN WPS', `<span class="mono">${esc(wifi.wps_pin)}</span>`],
   ]);
 
+  renderMacList();
+
   const tbody = $('#wifi-clients');
   if (tbody) {
     tbody.innerHTML = clients.items.length
@@ -380,6 +436,48 @@ function renderWifi() {
           </tr>`).join('')
       : `<tr><td colspan="4" class="empty">Aucun appareil connecté.</td></tr>`;
   }
+}
+
+function macEntries() {
+  const filter = state.data && state.data.wifi ? state.data.wifi.mac_filter : null;
+  if (!Array.isArray(filter)) return [];
+  const merged = {};
+  filter.forEach((obj) => {
+    if (!obj || typeof obj !== 'object') return;
+    Object.entries(obj).forEach(([k, v]) => {
+      if (k === 'mode') return;
+      if (/^(x|o)_mac/.test(k)) merged[k] = String(v || '');
+    });
+  });
+  return Object.entries(merged).map(([key, mac]) => ({
+    key,
+    mac,
+    type: key.startsWith('x_') ? 'black' : 'white',
+  }));
+}
+
+function renderMacList() {
+  const host = $('#mac-list');
+  if (!host) return;
+  const entries = macEntries();
+  const pill = $('#mac-mode-pill');
+  const mode = Array.isArray(state.data.wifi.mac_filter) && state.data.wifi.mac_filter[0]
+    ? String(state.data.wifi.mac_filter[0].mode)
+    : '0';
+  if (pill) {
+    pill.textContent = mode === '0' ? 'Désactivé' : 'Filtrage actif';
+    pill.className = `pill ${mode === '0' ? '' : 'warn'}`;
+  }
+  host.innerHTML = entries.length
+    ? entries.map((e) => `
+        <div class="list-item">
+          <div class="grow">
+            <div class="title">${e.type === 'black' ? 'Liste noire' : 'Liste blanche'}</div>
+            <div class="sub mono">${esc(e.mac)} · ${esc(e.key)}</div>
+          </div>
+          <button class="btn small danger" data-write="mac-delete" data-tag="${esc(e.key)}">Supprimer</button>
+        </div>`).join('')
+    : '<p class="empty">Aucune adresse filtrée.</p>';
 }
 
 /* ------------------------------ Appareils ------------------------------- */
@@ -442,15 +540,55 @@ function renderInternet() {
     const profiles = (d.apn && d.apn.profiles) || [];
     apnHost.innerHTML = profiles.length
       ? profiles.map((p) => `
-          <div class="apn-item">
-            <div>
-              <strong>${esc(p.name)}</strong>
-              <div class="muted small">${esc(p.apn || '(vide)')}${p.username ? ' · ' + esc(p.username) : ''}</div>
+          <div class="list-item">
+            <div class="grow">
+              <div class="title">${esc(p.name)} · ${esc(p.apn || '(vide)')}</div>
+              <div class="sub">${p.username ? esc(p.username) + ' · ' : ''}auth ${esc(p.auth)} · PDP ${esc(p.pdp_type)}</div>
             </div>
-            <span class="pill">auth ${esc(p.auth)}</span>
           </div>`).join('')
       : `<p class="empty">Aucun profil APN.</p>`;
   }
+
+  const connected = status.wifi_sta === '1';
+  const pill = $('#inet-state-pill');
+  if (pill) {
+    pill.textContent = connected ? 'Connecté' : 'Déconnecté';
+    pill.className = `pill ${connected ? 'ok' : 'bad'}`;
+  }
+  setText('#inet-state-text', connected
+    ? 'La connexion mobile est active (état Wi-Fi STA).'
+    : 'La connexion mobile semble inactive. Vérifie l’APN et la SIM.');
+
+  renderOperatorList();
+}
+
+function operatorItems() {
+  const raw = state.data && state.data.operator_list;
+  const list = raw && (raw.plmnlist || raw.plmn_list);
+  if (Array.isArray(list)) return list;
+  return [];
+}
+
+function renderOperatorList() {
+  const host = $('#op-list');
+  if (!host) return;
+  const items = operatorItems();
+  if (!items.length) {
+    host.innerHTML = '<p class="empty">Aucun réseau scanné. Lance une recherche.</p>';
+    return;
+  }
+  host.innerHTML = items.map((op, idx) => {
+    const rat = String(op.rat ?? '');
+    const label = rat === '8' ? '4G' : rat === '5' ? '3G' : rat === '4' ? '2G' : '';
+    return `
+      <div class="list-item">
+        <div class="grow">
+          <div class="title">${esc(op.opname || op.oper_name || 'Réseau')}${label ? ` <span class="pill">${label}</span>` : ''}</div>
+          <div class="sub">MCC ${esc(op.mcc)} · MNC ${esc(op.mnc)}</div>
+        </div>
+        <button class="btn small primary" data-write="op-apply" data-idx="${idx}">Choisir</button>
+      </div>`;
+  }).join('');
 }
 
 /* ------------------------------ Réseau local ---------------------------- */
@@ -520,6 +658,7 @@ function renderSecurity() {
   const fw = d.firewall;
   renderKv($('#firewall-kv'), [
     ['Pare-feu', yesNo(fw.enabled)],
+    ['Politique', esc(fw.policy)],
     ['DMZ', yesNo(fw.dmz_enabled)],
     ['IP DMZ', `<span class="mono">${esc(fw.dmz_ip)}</span>`],
     ['Admin WAN IPv4', fw.wan_v4 === '0' ? '<span class="pill ok">Fermé</span>' : `<span class="pill bad">${esc(fw.wan_v4)}</span>`],
@@ -527,6 +666,9 @@ function renderSecurity() {
     ['Port admin', esc(fw.admin_port)],
     ['UPnP', `<span class="pill">code ${esc(fw.upnp_code)}</span>`],
   ]);
+
+  renderPortForward();
+  renderIpFilter();
 
   setText('#findings-count', findings.length);
   const host = $('#findings');
@@ -545,12 +687,118 @@ function renderSecurity() {
   }
 }
 
+function renderPortForward() {
+  const host = $('#pf-list');
+  if (!host) return;
+  const raw = state.data.port_forward || {};
+  const keys = Object.keys(raw).filter((k) => k.startsWith('PF_')).sort();
+  host.innerHTML = keys.length
+    ? keys.map((key) => {
+        const e = raw[key] || {};
+        const proto = String(e.proto) === '17' ? 'UDP' : 'TCP';
+        return `
+          <div class="list-item">
+            <div class="grow">
+              <div class="title mono">${esc(e.inn_ip1)}</div>
+              <div class="sub">${proto} · ${esc(e.dst_port1)}${String(e.dst_port2) !== String(e.dst_port1) ? '–' + esc(e.dst_port2) : ''}</div>
+            </div>
+            <button class="btn small danger" data-write="pf-delete" data-tag="${esc(key)}">Supprimer</button>
+          </div>`;
+      }).join('')
+    : '<p class="empty">Aucune redirection.</p>';
+}
+
+function renderIpFilter() {
+  const host = $('#ipf-list');
+  if (!host) return;
+  const raw = state.data.ip_filter || {};
+  const keys = Object.keys(raw).filter((k) => k.startsWith('IPF_')).sort();
+  host.innerHTML = keys.length
+    ? keys.map((key) => {
+        const e = raw[key] || {};
+        return `
+          <div class="list-item">
+            <div class="grow">
+              <div class="title mono">${esc(e.src_ip || '*')} → ${esc(e.dst_ip || '*')}</div>
+              <div class="sub">proto ${esc(e.proto)} · ${esc(e.enable) === '1' ? 'active' : 'inactive'} · ${esc(key)}</div>
+            </div>
+            <button class="btn small danger" data-write="ipf-delete" data-tag="${esc(key)}">Supprimer</button>
+          </div>`;
+      }).join('')
+    : '<p class="empty">Aucune règle de filtre IP.</p>';
+}
+
+/* ------------------------------ Applications ---------------------------- */
+
+function renderApplications() {
+  const d = state.data;
+  if (!d) return;
+  const apps = d.applications || {};
+  const sms = apps.sms || {};
+  const inbox = Array.isArray(sms.inbox) ? sms.inbox : [];
+  const drafts = Array.isArray(sms.drafts) ? sms.drafts : [];
+
+  setText('#sms-count', inbox.length);
+  const inboxHost = $('#sms-inbox');
+  if (inboxHost) {
+    inboxHost.innerHTML = inbox.length
+      ? inbox.map((m) => `
+          <div class="list-item">
+            <div class="grow">
+              <div class="title">${esc(m.phone)} ${String(m.read) === '0' ? '<span class="pill warn">non lu</span>' : ''}</div>
+              <div class="sub">${esc(m.msg)}</div>
+              <div class="sub">${esc(m.time)}</div>
+            </div>
+            <div class="settings-links">
+              <button class="btn small" data-write="sms-read" data-tag="${esc(m.tag)}">Lu</button>
+              <button class="btn small danger" data-write="sms-delete" data-tag="${esc(m.tag)}">Supprimer</button>
+            </div>
+          </div>`).join('')
+      : '<p class="empty">Aucun message.</p>';
+  }
+
+  const draftHost = $('#sms-drafts');
+  if (draftHost) {
+    draftHost.innerHTML = drafts.length
+      ? drafts.map((m) => `
+          <div class="list-item">
+            <div class="grow">
+              <div class="title">${esc(m.phone || '(sans destinataire)')}</div>
+              <div class="sub">${esc(m.msg)}</div>
+            </div>
+            <div class="settings-links">
+              <button class="btn small" data-draft="${esc(m.tag)}">Reprendre</button>
+              <button class="btn small danger" data-write="sms-draft-delete" data-tag="${esc(m.tag)}">Supprimer</button>
+            </div>
+          </div>`).join('')
+      : '<p class="empty">Aucun brouillon.</p>';
+  }
+
+  const cap = sms.capacity || {};
+  setText('#sms-capacity', cap.total ? `Stockage SMS : ${cap.used ?? '0'} / ${cap.total}` : '—');
+
+  const ussd = apps.ussd || {};
+  setText('#ussd-state', ussd.state || '—');
+  setText('#ussd-result', ussd.response || '—');
+
+  const diag = apps.diagnostics || {};
+  const out = $('#diag-out');
+  if (out) {
+    const ping = diag.ping;
+    const trace = diag.traceroute;
+    const has = (v) => v && (typeof v !== 'object' || Object.keys(v).length);
+    out.textContent = has(ping) || has(trace)
+      ? JSON.stringify({ ping, traceroute: trace }, null, 2)
+      : 'Aucun résultat de diagnostic disponible.';
+  }
+}
+
 /* ------------------------------ Système --------------------------------- */
 
 function renderSystem() {
   const d = state.data;
   if (!d) return;
-  const { info, meta } = d;
+  const { info, meta, system } = d;
 
   renderKv($('#system-kv'), [
     ['Modèle', esc(info.model)],
@@ -565,9 +813,636 @@ function renderSystem() {
   renderKv($('#session-kv'), [
     ['Mode', meta.mode === 'demo' ? '<span class="pill warn">Démo</span>' : '<span class="pill ok">Live</span>'],
     ['Routeur', `<span class="mono">${esc(meta.host)}</span>`],
+    ['Écritures', meta.allow_write ? '<span class="pill ok">Autorisées</span>' : '<span class="pill">Désactivées</span>'],
     ['Dernière synchro', state.lastUpdate ? new Date(state.lastUpdate).toLocaleString('fr-FR') : '—'],
-    ['API', 'dlinkctl 0.2'],
+    ['API', 'dlinkctl 0.3'],
   ]);
+
+  const t = system && system.time ? system.time : {};
+  const dt = t.datetime || {};
+  const clock = dt.year ? `${dt.year}-${pad2(dt.month)}-${pad2(dt.day)} ${pad2(dt.hour)}:${pad2(dt.minute)}:${pad2(dt.second || 0)}` : '—';
+  const clockEl = $('#f-time-date');
+  if (clockEl && document.activeElement !== clockEl && !clockEl.value) {
+    clockEl.placeholder = clock;
+  }
+}
+
+function pad2(v) { return String(v ?? '0').padStart(2, '0'); }
+
+/* ------------------------------ Journal --------------------------------- */
+
+async function loadJournal() {
+  const host = $('#journal-list');
+  if (host) host.innerHTML = '<p class="empty">Chargement…</p>';
+  try {
+    const res = await api('/api/v1/journal?limit=300');
+    state.journal = res.entries || [];
+    state.journalTotal = res.total || state.journal.length;
+    renderJournal();
+  } catch (e) {
+    if (host) host.innerHTML = `<p class="empty">${esc(e.message)}</p>`;
+    toast(e.message, 'error');
+  }
+}
+
+function renderJournal() {
+  const host = $('#journal-list');
+  setText('#journal-count', `${state.journalTotal} entrée(s)`);
+  if (!host) return;
+  if (!state.journal || !state.journal.length) {
+    host.innerHTML = '<p class="empty">Aucune écriture journalisée pour le moment.</p>';
+    return;
+  }
+  const entries = [...state.journal].reverse();
+  host.innerHTML = entries.map((e) => {
+    const detail = e.detail ? JSON.stringify(e.detail) : '';
+    return `
+      <div class="journal-entry">
+        <div class="when">${esc(fmtTime(e.ts))}</div>
+        <div class="what">
+          <div class="action">${esc(e.action || e.raw || 'entrée')}</div>
+          ${detail ? `<div class="detail">${esc(detail)}</div>` : ''}
+        </div>
+      </div>`;
+  }).join('');
+}
+
+/* ------------------------------ Formulaires ----------------------------- */
+
+function populateForms() {
+  const d = state.data;
+  if (!d) return;
+  const wifi = d.wifi;
+  const raw = ap1Raw();
+
+  // Wi-Fi radio
+  const chan = $('#f-wifi-channel');
+  if (chan && !chan.options.length) {
+    chan.innerHTML = '<option value="0">Auto</option>' +
+      Array.from({ length: 13 }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join('');
+  }
+  setChecked('f-wifi-enable', wifi.enabled);
+  setVal('f-wifi-channel', wifi.channel === '0' ? '0' : (wifi.channel || '1'));
+  setVal('f-wifi-mode', raw.bm_wlan_mode ?? '2');
+  setVal('f-wifi-width', raw.ch_width ?? '1');
+
+  // Wi-Fi security
+  setVal('f-wifi-ssid', wifi.ssid);
+  setChecked('f-wifi-hidden', wifi.hidden);
+  setVal('f-wifi-security', wifi.security_code || '3');
+  setVal('f-wifi-wpa-auth', wifi.wpa_auth_code || '5');
+  setVal('f-wifi-pass', '');
+  setVal('f-wifi-wep', '');
+
+  // WPS
+  setChecked('f-wps-enable', wifi.wps_enabled);
+  const wpsRaw = wifi.wps && wifi.wps.raw ? wifi.wps.raw : {};
+  setVal('f-wps-pin-mode', wpsRaw.use_pin_mode ?? '0');
+  setVal('f-wps-pin', wifi.wps_pin || '');
+
+  // MAC filter
+  const macMode = Array.isArray(wifi.mac_filter) && wifi.mac_filter[0] ? String(wifi.mac_filter[0].mode) : '0';
+  setVal('f-mac-mode', macMode === '0' ? '0' : '2');
+
+  // Internet
+  const common = (d.apn && d.apn.common) || {};
+  setChecked('f-inet-auto', String(common.auto_conx) === '1');
+  setChecked('f-inet-roaming', String(common.roaming_conx) === '1');
+  setVal('f-inet-netpref', common.netpref_value ?? '0');
+
+  const profiles = (d.apn && d.apn.profiles) || [];
+  const profileSel = $('#f-apn-profile');
+  if (profileSel) {
+    const current = profileSel.value;
+    profileSel.innerHTML = profiles.length
+      ? profiles.map((p) => `<option value="${esc(p.name)}">${esc(p.name)} · ${esc(p.apn || '(vide)')}</option>`).join('')
+      : '<option value="APN_0">APN_0</option>';
+    if (current && profiles.some((p) => p.name === current)) profileSel.value = current;
+    fillApnFromProfile();
+  }
+
+  // LAN
+  setVal('f-lan-ip', d.lan.ip);
+  setVal('f-lan-mask', d.lan.mask);
+  setChecked('f-lan-dhcp', d.lan.dhcp_enabled);
+  setVal('f-lan-start', d.lan.start_ip);
+  setVal('f-lan-pool', d.lan.pool_size);
+
+  // Sécurité
+  const fw = d.firewall;
+  setChecked('f-fw-enabled', fw.enabled);
+  setVal('f-fw-policy', fw.policy ?? '0');
+  setChecked('f-dmz-enabled', fw.dmz_enabled);
+  setVal('f-dmz-ip', fw.dmz_ip);
+  setVal('f-wan-allow', fw.wan_v4 === '0' ? '0' : '1');
+  setVal('f-wan-port', fw.admin_port || '80');
+  setVal('f-upnp-enable', fw.upnp_code || '0');
+
+  const url = d.url_filter || {};
+  setChecked('f-url-enabled', String(url.enable) === '1');
+  setVal('f-url-keywords', url.keyword || '');
+
+  // Système
+  const sys = d.system || {};
+  const time = sys.time || {};
+  const sntp = time.SNTP || {};
+  setChecked('f-sntp-enable', String(sntp.enable) === '1');
+  setVal('f-timezone', sntp.timezone ?? '1');
+  setVal('f-sntp-server', sntp.server1 || '');
+  const dt = time.datetime || {};
+  if (document.activeElement !== $('#f-time-date')) {
+    setVal('f-time-date', dt.year ? `${dt.year}-${pad2(dt.month)}-${pad2(dt.day)} ${pad2(dt.hour)}:${pad2(dt.minute)}:${pad2(dt.second || 0)}` : '');
+  }
+
+  const acc = sys.account || {};
+  setVal('f-acc-user', acc.username || '');
+  setVal('f-acc-pass', '');
+  setVal('f-acc-timeout', acc.login_timeout || '10');
+
+  const power = (sys.power && sys.power.PWRMGR) || {};
+  setChecked('f-power-enable', String(power.enable) === '1');
+  setVal('f-power-time', power.time ?? '10');
+  const lcd = (sys.lcd && sys.lcd.lcd_status) || {};
+  setChecked('f-lcd-enable', String(lcd.enable) === '1');
+
+  setVal('f-language', (acc.language ?? '0'));
+}
+
+function fillApnFromProfile() {
+  const d = state.data;
+  if (!d) return;
+  const name = val('f-apn-profile') || 'APN_0';
+  const p = ((d.apn && d.apn.profiles) || []).find((x) => x.name === name);
+  if (!p) return;
+  setVal('f-apn-name', p.apn || '');
+  setVal('f-apn-username', p.username || '');
+  setVal('f-apn-password', '');
+  setVal('f-apn-auth', p.auth ?? '0');
+  setVal('f-apn-pdp', p.pdp_type ?? '0');
+}
+
+/* ------------------------------ Confirmation ---------------------------- */
+
+function confirmDialog({ title, warning, expires }) {
+  return new Promise((resolve) => {
+    const host = $('#modal-host');
+    if (!host) { resolve(false); return; }
+    host.innerHTML = `
+      <div class="modal-backdrop">
+        <div class="modal" role="dialog" aria-modal="true">
+          <h3>${icon('i-alert')}${esc(title)}</h3>
+          <p class="warning">${esc(warning)}</p>
+          <p class="countdown">Jeton à usage unique, valable ${Number(expires) || 120} secondes.</p>
+          <div class="form-actions">
+            <button class="btn danger" id="modal-confirm">Confirmer</button>
+            <button class="btn" id="modal-cancel">Annuler</button>
+          </div>
+        </div>
+      </div>`;
+    let done = false;
+    const close = (ok) => {
+      if (done) return;
+      done = true;
+      host.innerHTML = '';
+      resolve(ok);
+    };
+    $('#modal-confirm').addEventListener('click', () => close(true));
+    $('#modal-cancel').addEventListener('click', () => close(false));
+    host.querySelector('.modal-backdrop').addEventListener('click', (e) => {
+      if (e.target.classList.contains('modal-backdrop')) close(false);
+    });
+    document.addEventListener('keydown', function onKey(e) {
+      if (e.key === 'Escape') { document.removeEventListener('keydown', onKey); close(false); }
+      if (e.key === 'Enter' && document.activeElement === $('#modal-confirm')) { document.removeEventListener('keydown', onKey); close(true); }
+    });
+  });
+}
+
+async function confirmedAction({ action, title, warning, payload }) {
+  const prep = await api(`/api/v1/actions/${encodeURIComponent(action)}/prepare`, { method: 'POST' });
+  const ok = await confirmDialog({
+    title,
+    warning: prep.warning || warning,
+    expires: prep.expires_in_seconds,
+  });
+  if (!ok) { toast('Action annulée', 'info'); return false; }
+  await apiWrite(`/api/v1/actions/${encodeURIComponent(action)}/commit`, 'POST', {
+    confirm_token: prep.confirm_token,
+    payload: payload || null,
+  });
+  toast('Action exécutée avec succès', 'ok');
+  return true;
+}
+
+/* ------------------------------ Écritures ------------------------------- */
+
+async function refreshAndToast(message) {
+  toast(message || 'Modification enregistrée', 'ok');
+  await loadAll({ forceForms: true });
+}
+
+async function writeAction(name, button) {
+  if (name === 'op-scan') {
+    try {
+      await apiWrite('/api/v1/internet/operators/scan', 'POST', {});
+      toast('Recherche des réseaux lancée', 'ok');
+      setTimeout(() => loadAll(), 1500);
+    } catch (e) { toast(e.message, 'error'); }
+    return;
+  }
+  if (!writesEnabled()) { toast('Écritures désactivées (--allow-write)', 'error'); return; }
+  if (button && button.disabled) return;
+
+  try {
+    switch (name) {
+      case 'wifi-radio':
+        await apiWrite('/api/v1/wifi/radio', 'PUT', {
+          enable: checked('f-wifi-enable'),
+          channel: num('f-wifi-channel'),
+          mode: num('f-wifi-mode'),
+          width: num('f-wifi-width'),
+        });
+        await refreshAndToast('Radio Wi-Fi mise à jour');
+        break;
+
+      case 'wifi-security': {
+        const payload = {
+          ssid: val('f-wifi-ssid'),
+          hidden: checked('f-wifi-hidden'),
+          security: num('f-wifi-security'),
+          wpa_auth: num('f-wifi-wpa-auth'),
+          passphrase: val('f-wifi-pass'),
+          wep_key: val('f-wifi-wep'),
+        };
+        const done = await confirmedAction({
+          action: 'wifi.security',
+          title: 'Modifier la sécurité Wi-Fi',
+          warning: 'Tous les appareils devront se reconnecter avec le nouveau SSID ou mot de passe.',
+          payload,
+        });
+        if (done) await loadAll({ forceForms: true });
+        break;
+      }
+
+      case 'wifi-genkey':
+        await apiWrite('/api/v1/wifi/password/generate', 'POST', {});
+        await loadAll({ forceForms: true });
+        toast('Nouvelle clé Wi-Fi générée', 'ok');
+        break;
+
+      case 'wps-save':
+        await apiWrite('/api/v1/wifi/wps', 'PUT', {
+          enable: checked('f-wps-enable'),
+          use_pin_mode: num('f-wps-pin-mode'),
+          pin: val('f-wps-pin'),
+        });
+        await refreshAndToast('WPS mis à jour');
+        break;
+
+      case 'wps-pbc':
+        await apiWrite('/api/v1/wifi/wps/start', 'POST', { mode: 'pbc' });
+        toast('Session WPS PBC démarrée', 'ok');
+        break;
+
+      case 'wps-pin-start':
+        await apiWrite('/api/v1/wifi/wps/start', 'POST', { mode: 'pin', pin: val('f-wps-pin') });
+        toast('Session WPS PIN démarrée', 'ok');
+        break;
+
+      case 'wps-stop':
+        await apiWrite('/api/v1/wifi/wps/stop', 'POST', {});
+        toast('Session WPS arrêtée', 'ok');
+        break;
+
+      case 'mac-save':
+        await apiWrite('/api/v1/wifi/mac-filter', 'PUT', { mode: num('f-mac-mode') });
+        await refreshAndToast('Mode du filtre MAC enregistré');
+        break;
+
+      case 'mac-add':
+        if (!val('f-mac-addr')) { toast('Adresse MAC requise', 'error'); return; }
+        await apiWrite('/api/v1/wifi/mac-filter/entries', 'POST', {
+          mac: val('f-mac-addr'),
+          type: val('f-mac-type'),
+        });
+        await refreshAndToast('Adresse ajoutée au filtre');
+        break;
+
+      case 'mac-delete':
+        await api(`/api/v1/wifi/mac-filter/entries/${encodeURIComponent(button.dataset.tag)}`, { method: 'DELETE' });
+        await refreshAndToast('Adresse retirée du filtre');
+        break;
+
+      case 'inet-connect':
+        await apiWrite('/api/v1/internet/connect', 'POST', { interface: 'lte' });
+        await refreshAndToast('Connexion demandée');
+        break;
+
+      case 'inet-disconnect':
+        await apiWrite('/api/v1/internet/disconnect', 'POST', { interface: 'lte' });
+        await refreshAndToast('Déconnexion demandée');
+        break;
+
+      case 'usage-reset':
+        if (!window.confirm('Réinitialiser le compteur de consommation ?')) return;
+        await apiWrite('/api/v1/internet/usage/reset', 'POST', {});
+        await refreshAndToast('Consommation réinitialisée');
+        break;
+
+      case 'inet-cnmode':
+        await apiWrite('/api/v1/internet/connect-mode', 'PUT', {
+          auto_connect: checked('f-inet-auto'),
+          roaming: checked('f-inet-roaming'),
+          netpref: val('f-inet-netpref'),
+        });
+        await refreshAndToast('Mode de connexion enregistré');
+        break;
+
+      case 'apn-save':
+        await apiWrite('/api/v1/internet/apn', 'PUT', {
+          profile: val('f-apn-profile'),
+          apn: val('f-apn-name'),
+          username: val('f-apn-username'),
+          password: val('f-apn-password'),
+          auth: num('f-apn-auth'),
+          pdp_type: num('f-apn-pdp'),
+        });
+        await refreshAndToast('Profil APN enregistré');
+        break;
+
+      case 'op-apply': {
+        const idx = parseInt(button.dataset.idx, 10);
+        const op = operatorItems()[idx];
+        if (!op) { toast('Réseau introuvable', 'error'); return; }
+        await apiWrite('/api/v1/internet/operator', 'PUT', {
+          sel_mode: 1,
+          name: op.opname || op.oper_name || '',
+          mcc: parseInt(op.mcc, 10) || 0,
+          mnc: parseInt(op.mnc, 10) || 0,
+          rat: op.rat || '0x02',
+        });
+        await refreshAndToast('Opérateur sélectionné');
+        break;
+      }
+
+      case 'pin-apply':
+        await apiWrite('/api/v1/internet/sim/pin', 'POST', {
+          action: val('f-pin-action'),
+          pin: val('f-pin-code'),
+          puk: val('f-pin-puk'),
+          new_pin: val('f-pin-new'),
+        });
+        await refreshAndToast('Commande PIN envoyée');
+        break;
+
+      case 'lan-save':
+        if (!window.confirm('Modifier le réseau local peut couper la connexion. Continuer ?')) return;
+        await apiWrite('/api/v1/lan', 'PUT', {
+          ip: val('f-lan-ip'),
+          mask: num('f-lan-mask'),
+          dhcp_enabled: checked('f-lan-dhcp'),
+          start_ip: val('f-lan-start'),
+          pool_size: num('f-lan-pool'),
+        });
+        await refreshAndToast('Configuration LAN enregistrée');
+        break;
+
+      case 'fw-save':
+        await apiWrite('/api/v1/firewall', 'PUT', {
+          enabled: checked('f-fw-enabled'),
+          policy: num('f-fw-policy'),
+        });
+        await refreshAndToast('Pare-feu enregistré');
+        break;
+
+      case 'dmz-save':
+        await apiWrite('/api/v1/firewall/dmz', 'PUT', {
+          enabled: checked('f-dmz-enabled'),
+          ip: val('f-dmz-ip'),
+        });
+        await refreshAndToast('DMZ enregistrée');
+        break;
+
+      case 'wan-save':
+        if (val('f-wan-allow') !== '0' && !window.confirm('Ouvrir l’administration sur le WAN expose le routeur à Internet. Continuer ?')) return;
+        await apiWrite('/api/v1/firewall/wan-access', 'PUT', {
+          allow: num('f-wan-allow'),
+          port: num('f-wan-port'),
+        });
+        await refreshAndToast('Accès WAN enregistré');
+        break;
+
+      case 'upnp-save':
+        await apiWrite('/api/v1/firewall/upnp', 'PUT', { enable: num('f-upnp-enable') });
+        await refreshAndToast('UPnP enregistré');
+        break;
+
+      case 'url-save':
+        await apiWrite('/api/v1/firewall/url-filter', 'PUT', {
+          enabled: checked('f-url-enabled'),
+          keyword: val('f-url-keywords'),
+        });
+        await refreshAndToast('Filtre d’URL enregistré');
+        break;
+
+      case 'pf-add':
+        await apiWrite('/api/v1/firewall/port-forward', 'POST', {
+          ip: val('f-pf-ip'),
+          protocol: num('f-pf-proto'),
+          port1: num('f-pf-port1'),
+          port2: num('f-pf-port2') || num('f-pf-port1'),
+        });
+        await refreshAndToast('Redirection ajoutée');
+        break;
+
+      case 'pf-delete':
+        await api(`/api/v1/firewall/port-forward/${encodeURIComponent(button.dataset.tag)}`, { method: 'DELETE' });
+        await refreshAndToast('Redirection supprimée');
+        break;
+
+      case 'ipf-add':
+        await apiWrite('/api/v1/firewall/ip-filter', 'POST', {
+          section: 'IPF_0',
+          src_ip: val('f-ipf-src'),
+          src_ip_subnet: val('f-ipf-srcmask') || '255.255.255.255',
+          dst_ip: val('f-ipf-dst'),
+          dst_ip_subnet: val('f-ipf-dstmask') || '255.255.255.255',
+          src_port1: num('f-ipf-sport1'),
+          src_port2: num('f-ipf-sport2'),
+          dst_port1: num('f-ipf-dport1'),
+          dst_port2: num('f-ipf-dport2'),
+          protocol: num('f-ipf-proto'),
+          enabled: checked('f-ipf-enabled'),
+        });
+        await refreshAndToast('Règle ajoutée');
+        break;
+
+      case 'ipf-delete':
+        await api(`/api/v1/firewall/ip-filter/${encodeURIComponent(button.dataset.tag)}`, { method: 'DELETE' });
+        await refreshAndToast('Règle supprimée');
+        break;
+
+      case 'time-date':
+        if (!val('f-time-date')) { toast('Date requise', 'error'); return; }
+        await apiWrite('/api/v1/system/time', 'PUT', { date: val('f-time-date') });
+        await refreshAndToast('Date et heure réglées');
+        break;
+
+      case 'time-ntp':
+        await apiWrite('/api/v1/system/time', 'PUT', {
+          enable: checked('f-sntp-enable'),
+          timezone: num('f-timezone'),
+          server1: val('f-sntp-server'),
+        });
+        await refreshAndToast('Configuration NTP enregistrée');
+        break;
+
+      case 'acc-save':
+        if (!val('f-acc-user')) { toast('Identifiant requis', 'error'); return; }
+        await apiWrite('/api/v1/system/account', 'PUT', {
+          username: val('f-acc-user'),
+          password: val('f-acc-pass') || undefined,
+          login_timeout: num('f-acc-timeout'),
+        });
+        await refreshAndToast('Compte administrateur enregistré');
+        break;
+
+      case 'lang-save':
+        await apiWrite('/api/v1/system/language', 'PUT', { language: num('f-language') });
+        await refreshAndToast('Langue enregistrée');
+        break;
+
+      case 'power-save':
+        await apiWrite('/api/v1/system/power-saving', 'PUT', {
+          enable: checked('f-power-enable'),
+          time: num('f-power-time'),
+        });
+        await refreshAndToast('Économie d’énergie enregistrée');
+        break;
+
+      case 'lcd-save':
+        await apiWrite('/api/v1/system/lcd', 'PUT', { enable: checked('f-lcd-enable') });
+        await refreshAndToast('Afficheur enregistré');
+        break;
+
+      case 'backup':
+        await apiWrite('/api/v1/system/backup', 'POST', {});
+        toast('Sauvegarde demandée', 'ok');
+        break;
+
+      case 'fw-upload':
+        await uploadFile('firmware');
+        break;
+
+      case 'restore':
+        await uploadFile('restore');
+        break;
+
+      case 'reboot': {
+        const done = await confirmedAction({
+          action: 'system.reboot',
+          title: 'Redémarrer le routeur',
+          warning: 'Le réseau sera coupé pendant quelques minutes.',
+        });
+        if (done) { setMode('error'); setText('#mode-text', 'Redémarrage…'); }
+        break;
+      }
+
+      case 'factory-reset': {
+        const done = await confirmedAction({
+          action: 'system.factory-reset',
+          title: 'Réinitialisation usine',
+          warning: 'Toute la configuration sera effacée : SSID, mot de passe admin, APN, pare-feu.',
+        });
+        if (done) { setMode('error'); setText('#mode-text', 'Réinitialisation…'); }
+        break;
+      }
+
+      case 'sms-send':
+        if (!val('f-sms-phones') || !val('f-sms-msg')) { toast('Destinataire et message requis', 'error'); return; }
+        await apiWrite('/api/v1/apps/sms/send', 'POST', {
+          phones: val('f-sms-phones'),
+          message: val('f-sms-msg'),
+        });
+        setVal('f-sms-msg', '');
+        await refreshAndToast('SMS envoyé');
+        break;
+
+      case 'sms-draft':
+        if (!val('f-sms-msg')) { toast('Message requis', 'error'); return; }
+        await apiWrite('/api/v1/apps/sms/drafts', 'POST', {
+          phones: val('f-sms-phones'),
+          message: val('f-sms-msg'),
+        });
+        setVal('f-sms-msg', '');
+        await refreshAndToast('Brouillon enregistré');
+        break;
+
+      case 'sms-read':
+        await apiWrite(`/api/v1/apps/sms/${encodeURIComponent(button.dataset.tag)}/read`, 'POST', {});
+        await refreshAndToast('Message marqué comme lu');
+        break;
+
+      case 'sms-delete':
+        await api(`/api/v1/apps/sms/${encodeURIComponent(button.dataset.tag)}`, { method: 'DELETE' });
+        await refreshAndToast('Message supprimé');
+        break;
+
+      case 'sms-draft-delete':
+        await api(`/api/v1/apps/sms/drafts/${encodeURIComponent(button.dataset.tag)}`, { method: 'DELETE' });
+        await refreshAndToast('Brouillon supprimé');
+        break;
+
+      case 'ussd-send':
+        if (!val('f-ussd-code')) { toast('Code USSD requis', 'error'); return; }
+        await apiWrite('/api/v1/apps/ussd/send', 'POST', { code: val('f-ussd-code') });
+        await refreshAndToast('Code USSD envoyé');
+        break;
+
+      case 'ussd-cancel':
+        await apiWrite('/api/v1/apps/ussd/cancel', 'POST', {});
+        await refreshAndToast('Session USSD annulée');
+        break;
+
+      case 'journal-refresh':
+        await loadJournal();
+        break;
+
+      default:
+        toast(`Action inconnue : ${name}`, 'error');
+    }
+  } catch (e) {
+    toast(e.message, 'error');
+  }
+}
+
+async function uploadFile(kind) {
+  const input = kind === 'firmware' ? $('#f-firmware') : $('#f-restore');
+  if (!input || !input.files || !input.files[0]) {
+    toast('Choisis un fichier', 'error');
+    return;
+  }
+  const file = input.files[0];
+  const label = kind === 'firmware' ? 'le firmware' : 'la configuration';
+  if (!window.confirm(`Téléverser ${label} « ${file.name} » ? Le routeur redémarrera peut-être.`)) return;
+
+  const path = kind === 'firmware'
+    ? '/api/v1/system/firmware/upload'
+    : '/api/v1/system/restore';
+  const res = await fetch(path, {
+    method: 'POST',
+    headers: { 'x-filename': file.name },
+    body: file,
+  });
+  let body = null;
+  try { body = await res.json(); } catch (_) { /* ignore */ }
+  if (!res.ok) {
+    const msg = body && body.error
+      ? (typeof body.error === 'string' ? body.error : (body.error.message || `Erreur HTTP ${res.status}`))
+      : `Erreur HTTP ${res.status}`;
+    throw new Error(msg);
+  }
+  toast(kind === 'firmware' ? 'Firmware téléversé' : 'Configuration restaurée', 'ok');
 }
 
 /* ------------------------------ Navigation ------------------------------ */
@@ -580,13 +1455,14 @@ function go(page, scroll = true) {
   const [title, subtitle] = PAGE_META[page];
   setText('#page-title', title);
   setText('#page-subtitle', subtitle);
+  if (page === 'journal') loadJournal();
   if (scroll) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
     history.replaceState(null, '', `#${page}`);
   }
 }
 
-/* ------------------------------ Actions --------------------------------- */
+/* ------------------------------ Actions UI ------------------------------ */
 
 async function togglePassword() {
   if (state.revealPwd) {
@@ -689,7 +1565,7 @@ function bindEvents() {
   });
 
   const refresh = $('#refresh');
-  if (refresh) refresh.addEventListener('click', () => loadAll());
+  if (refresh) refresh.addEventListener('click', () => loadAll({ forceForms: true }));
 
   const reveal = $('#reveal-password');
   if (reveal) reveal.addEventListener('click', togglePassword);
@@ -706,14 +1582,40 @@ function bindEvents() {
     renderDevices();
   });
 
-  document.addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-copy]');
-    if (btn) copyText(btn.dataset.copy);
+  const profile = $('#f-apn-profile');
+  if (profile) profile.addEventListener('change', fillApnFromProfile);
+
+  const journalBtn = $('#journal-refresh');
+  if (journalBtn) journalBtn.addEventListener('click', loadJournal);
+
+  const diagBtn = $('#diag-refresh');
+  if (diagBtn) diagBtn.addEventListener('click', () => loadAll());
+
+  // Écritures : tous les boutons portent data-write.
+  document.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-write]');
+    if (btn) {
+      e.preventDefault();
+      await writeAction(btn.dataset.write, btn);
+      return;
+    }
+    const copy = e.target.closest('[data-copy]');
+    if (copy) { copyText(copy.dataset.copy); return; }
+    const draft = e.target.closest('[data-draft]');
+    if (draft) {
+      const drafts = (state.data.applications.sms.drafts || []);
+      const item = drafts.find((m) => String(m.tag) === String(draft.dataset.draft));
+      if (item) {
+        setVal('f-sms-phones', item.phone || '');
+        setVal('f-sms-msg', item.msg || '');
+        toast('Brouillon chargé dans le formulaire', 'ok');
+      }
+    }
   });
 
   const refreshAll = $('#btn-refresh-all');
   if (refreshAll) refreshAll.addEventListener('click', async () => {
-    await loadAll({ skeleton: true });
+    await loadAll({ skeleton: true, forceForms: true });
     toast('Données actualisées', 'ok');
   });
 

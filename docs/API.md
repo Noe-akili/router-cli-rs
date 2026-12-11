@@ -137,7 +137,8 @@ Objet complet :
     "status": { "quota_enabled": true, "data_total_mb": "…", "...": "…" },
     "apn": { "profiles": [ "...": "..." ], "common": {}, "plmn": {}, "modem": {} },
     "sim": { "...": "..." },
-    "operators": { "...": "..." }
+    "operators": { "...": "..." },
+    "operator_list": { "plmn_state": "0", "plmnlist": [ { "opname": "…", "mcc": "…", "mnc": "…", "rat": "8" } ] }
   },
   "lan": {
     "config": { "ip": "192.168.0.1", "mask": "24", "dhcp_enabled": true, "...": "..." },
@@ -204,7 +205,7 @@ Toutes ces routes renvoient un objet avec `meta` et la clé du domaine.
 | `GET /internet/apn` | `apn` | profils APN |
 | `GET /internet/sim` | `sim` | informations SIM |
 | `GET /internet/usage` | `usage` | consommation (alias de `status`) |
-| `GET /internet/operators` | `operators` | réseaux/PLMN |
+| `GET /internet/operators` | `operators`, `operator_list` | réseaux/PLMN et réseaux scannés |
 | `GET /lan` | `config`, `leases` | LAN et DHCP |
 | `GET /lan/leases` | `leases` | baux DHCP = clients |
 | `GET /firewall` | `config`, `url_filter`, `port_forward`, `ip_filter` | pare-feu complet |
@@ -215,6 +216,7 @@ Toutes ces routes renvoient un objet avec `meta` et la clé du domaine.
 | `GET /apps/sms` | `sms` | boîte de réception, brouillons, capacité |
 | `GET /apps/ussd` | `ussd` | état et réponse USSD |
 | `GET /apps/diagnostics` | `ping`, `traceroute` | derniers résultats |
+| `GET /journal?limit=200` | `entries`, `total` | journal d'audit du contrôleur |
 
 Exemple :
 
@@ -613,6 +615,19 @@ curl -X POST http://127.0.0.1:8787/api/v1/system/restore \
 
 Supprime un SMS de la boîte de réception (`tag` fourni par la lecture).
 
+### `POST /apps/sms/drafts`
+
+Enregistre ou met à jour un brouillon. Sans `tag`, crée un brouillon ; avec
+`tag`, remplace le brouillon existant.
+
+```json
+{ "phones": "+24160000000", "message": "À envoyer plus tard", "tag": "draft1" }
+```
+
+### `DELETE /apps/sms/drafts/{tag}`
+
+Supprime un brouillon.
+
 ### `POST /apps/sms/{tag}/read`
 
 Marque le SMS comme lu.
@@ -650,7 +665,21 @@ Pour tout nouveau client, utilise `/api/v1`.
 
 ## Journal d'audit
 
-Fichier : `<data-dir>/controller-audit.log`, une ligne JSON par écriture :
+### `GET /journal?limit=200`
+
+Renvoie les dernières entrées du journal local (limit entre 1 et 2000, défaut 200) :
+
+```json
+{
+  "meta": { "...": "..." },
+  "total": 34,
+  "entries": [
+    { "ts": 1796827615, "action": "write.wifi_ap", "detail": { "payload": { "CfgType": "wifi_ap" }, "result": { "cmd_status": "Success" } } }
+  ]
+}
+```
+
+Fichier source : `<data-dir>/controller-audit.log`, une ligne JSON par écriture :
 
 ```json
 {"ts":1796827615,"action":"write.wifi_ap","detail":{"payload":{"CfgType":"wifi_ap","AP1":{}},"result":{"cmd_status":"Success"}}}

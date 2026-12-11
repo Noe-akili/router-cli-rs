@@ -52,6 +52,10 @@ pub fn key(state: &Value, key: &str) -> Value {
         "sms_capacity" => at("/extra/sms/capacity"),
         "ussd" => at("/extra/ussd"),
         "plmn" => json!({ "PLMN": at("/apn/apn/PLMN") }),
+        "plmnlist" => json!({
+            "plmn_state": "0",
+            "plmnlist": at("/extra/plmn_list"),
+        }),
         "portfwd" => at("/extra/portfwd"),
         "ipfilter" => at("/extra/ipfilter"),
         "urlfilter" => at("/firewall/URL_Filter"),
@@ -126,30 +130,68 @@ pub fn simulate(state: &mut Value, payload: &Value) -> Result<Value> {
             let key: String = (0..14)
                 .map(|i| alphabet[((seed >> (i % 8)) as usize + i * 7) % alphabet.len()] as char)
                 .collect();
-            set(state, "/wifi/wifi/AP1/wpa_passphrase", json!(encode_passwd(&key)));
+            set(
+                state,
+                "/wifi/wifi/AP1/wpa_passphrase",
+                json!(encode_passwd(&key)),
+            );
             set(state, "/extra/last_generated_key", json!(key));
         }
         "mac_filter_list" => {
-            set(state, "/extra/mac_mode", payload.get("mode").cloned().unwrap_or(json!(0)));
+            let mode = payload.get("mode").cloned().unwrap_or(json!(0));
+            set(state, "/extra/mac_mode", mode.clone());
+            // Le firmware expose un tableau d'objets dont le premier porte `mode`.
+            let filter = state
+                .pointer_mut("/wifi/wifi/WiFi_2.4G_MAC_Filter")
+                .ok_or_else(|| anyhow::anyhow!("WiFi_2.4G_MAC_Filter absent"))?;
+            if let Some(first) = filter.get_mut(0) {
+                set(first, "/mode", mode);
+            } else {
+                *filter = json!([{ "mode": mode }]);
+            }
         }
         "WiFi_2.4G_MAC_Filter_List" => {
-            let entry = json!({
-                "keyid": payload.get("keyid0").cloned().unwrap_or(json!(now_tag("entry"))),
-                "mac": payload.get("macaddr0").cloned().unwrap_or(json!("")),
-            });
-            if state.pointer("/extra/mac_entries").is_none() {
-                set(state, "/extra/mac_entries", json!([]));
+            let kind = crate::snum(payload, "/type");
+            let filter = state
+                .pointer_mut("/wifi/wifi/WiFi_2.4G_MAC_Filter")
+                .ok_or_else(|| anyhow::anyhow!("WiFi_2.4G_MAC_Filter absent"))?;
+            if filter.as_array().map(|a| a.is_empty()).unwrap_or(true) {
+                *filter = json!([{ "mode": "2" }]);
             }
-            if let Some(list) = state.pointer_mut("/extra/mac_entries") {
-                push(list, entry);
+            if kind == "add" {
+                let key = crate::snum(payload, "/keyid0");
+                let mac = crate::snum(payload, "/macaddr0").to_lowercase();
+                if let Some(map) = filter.get_mut(0).and_then(Value::as_object_mut) {
+                    map.insert(key, json!(mac));
+                }
+            } else if kind == "del" || kind == "delete" {
+                let keys = crate::snum(payload, "/keyid");
+                if let Some(first) = filter.get_mut(0) {
+                    for key in keys.split(',') {
+                        let key = key.trim();
+                        if !key.is_empty() {
+                            if let Some(map) = first.as_object_mut() {
+                                map.remove(key);
+                            }
+                        }
+                    }
+                }
             }
         }
         "wps" => {
             if payload.get("enrollee_pin").is_some() {
-                set(state, "/wifi/wifi/WPS/enrollee_pin", payload["enrollee_pin"].clone());
+                set(
+                    state,
+                    "/wifi/wifi/WPS/enrollee_pin",
+                    payload["enrollee_pin"].clone(),
+                );
             }
             if payload.get("use_pin_mode").is_some() {
-                set(state, "/wifi/wifi/WPS/use_pin_mode", payload["use_pin_mode"].clone());
+                set(
+                    state,
+                    "/wifi/wifi/WPS/use_pin_mode",
+                    payload["use_pin_mode"].clone(),
+                );
             }
             if payload.get("enable").is_some() {
                 set(state, "/wifi/wifi/WPS/enable", payload["enable"].clone());
@@ -174,7 +216,11 @@ pub fn simulate(state: &mut Value, payload: &Value) -> Result<Value> {
         }
         "connect_btn" => {
             let connected = crate::snum(payload, "/connect") == "1";
-            set(state, "/status/WiFi_STA", json!(if connected { "1" } else { "0" }));
+            set(
+                state,
+                "/status/WiFi_STA",
+                json!(if connected { "1" } else { "0" }),
+            );
             set(state, "/extra/last_connect", payload.clone());
         }
         "reset_netstat" => {
@@ -213,11 +259,19 @@ pub fn simulate(state: &mut Value, payload: &Value) -> Result<Value> {
             set(state, "/wifi/wifi/WiFi/turn_on", json!(on));
             set(state, "/wifi/wifi/AP1/enable", json!(on));
             if payload.get("wifi_channel").is_some() {
-                set(state, "/wifi/wifi/AP1/channel", payload["wifi_channel"].clone());
+                set(
+                    state,
+                    "/wifi/wifi/AP1/channel",
+                    payload["wifi_channel"].clone(),
+                );
             }
         }
         "reboot_reset" => {
-            set(state, "/extra/reboot/last_action", payload.get("cmd").cloned().unwrap_or(json!("")));
+            set(
+                state,
+                "/extra/reboot/last_action",
+                payload.get("cmd").cloned().unwrap_or(json!("")),
+            );
         }
         "backup" => {
             set(state, "/extra/backup", payload.clone());
@@ -262,7 +316,10 @@ pub fn simulate(state: &mut Value, payload: &Value) -> Result<Value> {
         "PF_action" => {
             if crate::snum(payload, "/act") == "delete" {
                 let sect = crate::snum(payload, "/sect");
-                if let Some(map) = state.pointer_mut("/extra/portfwd").and_then(Value::as_object_mut) {
+                if let Some(map) = state
+                    .pointer_mut("/extra/portfwd")
+                    .and_then(Value::as_object_mut)
+                {
                     map.remove(&sect);
                 }
             }
@@ -270,13 +327,20 @@ pub fn simulate(state: &mut Value, payload: &Value) -> Result<Value> {
         "IPFli_action" => {
             if crate::snum(payload, "/act") == "delete" {
                 let sect = crate::snum(payload, "/sect");
-                if let Some(map) = state.pointer_mut("/extra/ipfilter").and_then(Value::as_object_mut) {
+                if let Some(map) = state
+                    .pointer_mut("/extra/ipfilter")
+                    .and_then(Value::as_object_mut)
+                {
                     map.remove(&sect);
                 }
             }
         }
         "set_date" => {
-            set(state, "/extra/time/datetime", payload.get("date").cloned().unwrap_or(json!("")));
+            set(
+                state,
+                "/extra/time/datetime",
+                payload.get("date").cloned().unwrap_or(json!("")),
+            );
         }
         "pwr_manag" => {
             let mut patch = payload.clone();
@@ -361,8 +425,16 @@ fn simulate_file(state: &mut Value, file_id: i64, payload: &Value) -> Result<()>
             let map = payload.as_object().into_iter().flatten();
             for (k, v) in map {
                 match k.as_str() {
-                    "Firewall_Enable" => set(state, "/firewall/Firewall/enable", json!(crate::snum(payload, "/Firewall_Enable"))),
-                    "Policy" => set(state, "/firewall/Firewall/Policy", json!(crate::snum(payload, "/Policy"))),
+                    "Firewall_Enable" => set(
+                        state,
+                        "/firewall/Firewall/enable",
+                        json!(crate::snum(payload, "/Firewall_Enable")),
+                    ),
+                    "Policy" => set(
+                        state,
+                        "/firewall/Firewall/policy",
+                        json!(crate::snum(payload, "/Policy")),
+                    ),
                     "DMZ" => {
                         if let Some(target) = state.pointer_mut("/firewall/DMZ") {
                             merge(target, v);
@@ -467,7 +539,8 @@ fn simulate_sms(state: &mut Value, payload: &Value) {
                         for item in list {
                             if crate::snum(item, "/tag") == tag {
                                 item["msg"] = payload.get("msg").cloned().unwrap_or(json!(""));
-                                item["phone"] = payload.get("phone_list").cloned().unwrap_or(json!(""));
+                                item["phone"] =
+                                    payload.get("phone_list").cloned().unwrap_or(json!(""));
                             }
                         }
                     }

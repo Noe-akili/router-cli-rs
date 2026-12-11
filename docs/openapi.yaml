@@ -105,6 +105,21 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/AuditResponse" }
+  /api/v1/journal:
+    get:
+      tags: [état]
+      summary: Journal d'audit local du contrôleur
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 2000, default: 200 }
+      responses:
+        "200":
+          description: Entrées les plus récentes
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/JournalResponse" }
 
   /api/v1/system:
     get:
@@ -815,6 +830,40 @@ paths:
       responses:
         "200": { $ref: "#/components/responses/WriteSuccess" }
         "403": { $ref: "#/components/responses/WriteDisabled" }
+  /api/v1/apps/sms/drafts:
+    post:
+      tags: [applications]
+      summary: Crée ou met à jour un brouillon SMS
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                phones:
+                  oneOf:
+                    - type: array
+                      items: { type: string }
+                    - type: string
+                phone: { type: string }
+                message: { type: string }
+                tag: { type: string, description: "tag du brouillon à modifier" }
+      responses:
+        "200": { $ref: "#/components/responses/WriteSuccess" }
+        "403": { $ref: "#/components/responses/WriteDisabled" }
+  /api/v1/apps/sms/drafts/{tag}:
+    delete:
+      tags: [applications]
+      summary: Supprime un brouillon SMS
+      parameters:
+        - name: tag
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/WriteSuccess" }
+        "403": { $ref: "#/components/responses/WriteDisabled" }
   /api/v1/apps/sms/{tag}:
     delete:
       tags: [applications]
@@ -1087,6 +1136,20 @@ components:
       properties:
         meta: { $ref: "#/components/schemas/Meta" }
         audit: { $ref: "#/components/schemas/Audit" }
+    JournalResponse:
+      type: object
+      properties:
+        meta: { $ref: "#/components/schemas/Meta" }
+        total: { type: integer }
+        entries:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+            properties:
+              ts: { type: integer }
+              action: { type: string }
+              detail: { type: object, additionalProperties: true }
     ConfirmPrepare:
       type: object
       properties:

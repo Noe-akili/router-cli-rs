@@ -100,7 +100,10 @@ impl Inner {
         if self.cfg.demo {
             return Ok(());
         }
-        let mut st = self.session.lock().map_err(|_| anyhow!("verrou de session"))?;
+        let mut st = self
+            .session
+            .lock()
+            .map_err(|_| anyhow!("verrou de session"))?;
         let mut router = Dlink::new(&self.cfg.host, &self.cfg.user, &self.cfg.password);
         router.login()?;
         st.router = Some(router);
@@ -140,6 +143,7 @@ impl Inner {
             "sms_capacity" => "CfgType=sms_action&simsms_capacity",
             "ussd" => "DynUpdate=get_ussd_state",
             "plmn" => "CfgType=get_plmn_cfg",
+            "plmnlist" => "DynUpdate=get_plmnsrch_list",
             "portfwd" => "FileID=7",
             "ipfilter" => "FileID=17",
             "urlfilter" => "FileID=3",
@@ -157,9 +161,12 @@ impl Inner {
             return Ok(demo::key(&st, key));
         }
 
-        let query = Self::query_for(key)
-            .ok_or_else(|| anyhow!("clé de lecture inconnue : {key}"))?;
-        let mut st = self.session.lock().map_err(|_| anyhow!("verrou de session"))?;
+        let query =
+            Self::query_for(key).ok_or_else(|| anyhow!("clé de lecture inconnue : {key}"))?;
+        let mut st = self
+            .session
+            .lock()
+            .map_err(|_| anyhow!("verrou de session"))?;
 
         if let Some((t, v)) = st.cache.get(key) {
             if t.elapsed() < CACHE_TTL {
@@ -167,7 +174,12 @@ impl Inner {
             }
         }
 
-        if st.router.as_ref().map(|r| r.needs_relogin()).unwrap_or(true) {
+        if st
+            .router
+            .as_ref()
+            .map(|r| r.needs_relogin())
+            .unwrap_or(true)
+        {
             let mut r = Dlink::new(&self.cfg.host, &self.cfg.user, &self.cfg.password);
             r.login()?;
             st.router = Some(r);
@@ -186,7 +198,8 @@ impl Inner {
             Err(e) => return Err(e),
         };
 
-        st.cache.insert(key.to_string(), (Instant::now(), value.clone()));
+        st.cache
+            .insert(key.to_string(), (Instant::now(), value.clone()));
         Ok(value)
     }
 
@@ -197,10 +210,30 @@ impl Inner {
         let mut out = BTreeMap::new();
         let mut offline: Option<String> = None;
         for key in [
-            "info", "wifi", "clients", "lan", "apn", "status", "firewall",
-            "account", "time", "logs", "firmware", "power", "lcd", "sms_inbox",
-            "sms_drafts", "sms_capacity", "ussd", "plmn", "portfwd", "ipfilter",
-            "urlfilter", "ping", "tracert",
+            "info",
+            "wifi",
+            "clients",
+            "lan",
+            "apn",
+            "status",
+            "firewall",
+            "account",
+            "time",
+            "logs",
+            "firmware",
+            "power",
+            "lcd",
+            "sms_inbox",
+            "sms_drafts",
+            "sms_capacity",
+            "ussd",
+            "plmn",
+            "portfwd",
+            "ipfilter",
+            "urlfilter",
+            "ping",
+            "tracert",
+            "plmnlist",
         ] {
             if let Some(err) = &offline {
                 out.insert(key.to_string(), json!({ "error": err }));
@@ -249,8 +282,16 @@ impl Inner {
             let mut st = self.demo_state.lock().map_err(|_| anyhow!("verrou démo"))?;
             demo::simulate(&mut st, payload)
         } else {
-            let mut st = self.session.lock().map_err(|_| anyhow!("verrou de session"))?;
-            if st.router.as_ref().map(|r| r.needs_relogin()).unwrap_or(true) {
+            let mut st = self
+                .session
+                .lock()
+                .map_err(|_| anyhow!("verrou de session"))?;
+            if st
+                .router
+                .as_ref()
+                .map(|r| r.needs_relogin())
+                .unwrap_or(true)
+            {
                 let mut r = Dlink::new(&self.cfg.host, &self.cfg.user, &self.cfg.password);
                 r.login()?;
                 st.router = Some(r);
@@ -276,15 +317,13 @@ impl Inner {
             .get("CfgType")
             .and_then(Value::as_str)
             .map(|c| format!("write.{c}"))
-            .unwrap_or_else(|| {
-                format!(
-                    "write.FileID.{}",
-                    snum(payload, "/FileID")
-                )
-            });
+            .unwrap_or_else(|| format!("write.FileID.{}", snum(payload, "/FileID")));
         match &result {
             Ok(v) => self.journal(&action, &json!({ "payload": payload, "result": v })),
-            Err(e) => self.journal(&action, &json!({ "payload": payload, "error": e.to_string() })),
+            Err(e) => self.journal(
+                &action,
+                &json!({ "payload": payload, "error": e.to_string() }),
+            ),
         }
         result
     }
@@ -298,13 +337,25 @@ impl Inner {
             return Ok(json!({ "cmd_status": "Success", "demo": true }));
         }
 
-        let mut st = self.session.lock().map_err(|_| anyhow!("verrou de session"))?;
-        if st.router.as_ref().map(|r| r.needs_relogin()).unwrap_or(true) {
+        let mut st = self
+            .session
+            .lock()
+            .map_err(|_| anyhow!("verrou de session"))?;
+        if st
+            .router
+            .as_ref()
+            .map(|r| r.needs_relogin())
+            .unwrap_or(true)
+        {
             let mut r = Dlink::new(&self.cfg.host, &self.cfg.user, &self.cfg.password);
             r.login()?;
             st.router = Some(r);
         }
-        let result = st.router.as_ref().unwrap().post_bytes(path, content_type, body);
+        let result = st
+            .router
+            .as_ref()
+            .unwrap()
+            .post_bytes(path, content_type, body);
         st.cache.clear();
         result
     }
@@ -328,7 +379,10 @@ impl Inner {
     }
 
     pub fn consume_confirm(&self, action: &str, token: &str) -> Result<()> {
-        let mut map = self.confirms.lock().map_err(|_| anyhow!("verrou confirmations"))?;
+        let mut map = self
+            .confirms
+            .lock()
+            .map_err(|_| anyhow!("verrou confirmations"))?;
         match map.remove(token) {
             Some((stored, at)) if stored == action && at.elapsed() < CONFIRM_TTL => Ok(()),
             _ => bail!("confirmation invalide, expirée ou déjà utilisée"),

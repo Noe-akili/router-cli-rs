@@ -223,8 +223,6 @@ obfusquée) : il est **exclu de Git** et ne doit pas être partagé.
 
 - Le **déclenchement** exact de ping/traceroute n'est pas présent dans le
   firmware analysé : seuls les résultats sont lisibles.
-- La **suppression** d'une entrée du filtre MAC est implémentée au mieux ; le
-  firmware peut attendre un format légèrement différent.
 - Le parseur dépend des réponses du firmware `01.08.DME` ; un autre modèle ou
   une autre version peut nécessiter des ajustements.
 - Pas de chiffrement TLS entre le contrôleur et le routeur.
@@ -233,7 +231,6 @@ obfusquée) : il est **exclu de Git** et ne doit pas être partagé.
 ## Feuille de route possible
 
 - Génération de SDK clients depuis `docs/openapi.yaml` (Python, TypeScript, Go).
-- Interface d'écriture complète (formulaires pour chaque domaine).
 - Planification de sauvegardes et d'exports.
 - Notifications sur changements d'état (quota, nouveaux clients, WAN exposé).
 - Support d'autres firmwares D-Link proches.
