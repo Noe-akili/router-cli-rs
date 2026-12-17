@@ -157,13 +157,43 @@ pub fn apn_view(v: &Value) -> Value {
             }));
         }
     }
+    // COMMON est renvoyé sous forme de chaînes, comme le firmware, même après
+    // une écriture où l'interface a envoyé des booléens.
+    let common = v
+        .pointer("/apn/COMMON")
+        .map(|c| {
+            let mut out = serde_json::Map::new();
+            if let Some(map) = c.as_object() {
+                for (k, val) in map {
+                    out.insert(k.clone(), json!(as_text(val)));
+                }
+            }
+            Value::Object(out)
+        })
+        .unwrap_or(Value::Null);
     json!({
         "profiles": profiles,
-        "common": v.pointer("/apn/COMMON").cloned().unwrap_or(Value::Null),
+        "common": common,
         "plmn": v.pointer("/apn/PLMN").cloned().unwrap_or(Value::Null),
         "modem": v.pointer("/modem/INFO").cloned().unwrap_or(Value::Null),
         "raw": mask_secrets(v),
     })
+}
+
+fn as_text(v: &Value) -> String {
+    match v {
+        Value::String(s) => s.clone(),
+        Value::Bool(b) => {
+            if *b {
+                "1".into()
+            } else {
+                "0".into()
+            }
+        }
+        Value::Number(n) => n.to_string(),
+        Value::Null => String::new(),
+        other => other.to_string(),
+    }
 }
 
 pub fn sms_view(inbox: &Value, drafts: &Value, capacity: &Value) -> Value {

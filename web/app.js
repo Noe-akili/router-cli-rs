@@ -23,6 +23,7 @@ const PAGE_META = {
   security: ['Sécurité', 'Audit, pare-feu et filtrage'],
   applications: ['Applications', 'SMS, USSD et diagnostics'],
   system: ['Système', 'Appareil, session et maintenance'],
+  routers: ['Routeurs', 'Profils de routeurs et bascule de contrôleur'],
   journal: ["Journal", "Historique des écritures du contrôleur"],
 };
 
@@ -48,7 +49,31 @@ const state = {
 
 /* ------------------------------ API ------------------------------------- */
 
+function tauriCore() {
+  const t = window.__TAURI__;
+  if (t && t.core && typeof t.core.invoke === 'function') return t.core;
+  if (window.__TAURI_INTERNALS__ && typeof window.__TAURI_INTERNALS__.invoke === 'function') {
+    return window.__TAURI_INTERNALS__;
+  }
+  return null;
+}
+
+function apiError(status, body) {
+  if (body && body.error) {
+    return typeof body.error === 'string' ? body.error : (body.error.message || `Erreur HTTP ${status}`);
+  }
+  return `Erreur HTTP ${status}`;
+}
+
 async function api(path, opts = {}) {
+  const tauri = tauriCore();
+  if (tauri) {
+    const method = (opts.method || 'GET').toUpperCase();
+    const body = opts.body ? JSON.parse(opts.body) : null;
+    const res = await tauri.invoke('api_proxy', { method, path, body });
+    if (res && res.status >= 400) throw new Error(apiError(res.status, res.body));
+    return res.body;
+  }
   const headers = { Accept: 'application/json', ...(opts.headers || {}) };
   if (opts.body && typeof opts.body === 'string' && !headers['Content-Type']) {
     headers['Content-Type'] = 'application/json';
@@ -56,12 +81,7 @@ async function api(path, opts = {}) {
   const res = await fetch(path, { ...opts, headers });
   let body = null;
   try { body = await res.json(); } catch (_) { /* ignore */ }
-  if (!res.ok) {
-    const msg = body && body.error
-      ? (typeof body.error === 'string' ? body.error : (body.error.message || `Erreur HTTP ${res.status}`))
-      : `Erreur HTTP ${res.status}`;
-    throw new Error(msg);
-  }
+  if (!res.ok) throw new Error(apiError(res.status, body));
   return body;
 }
 
@@ -142,6 +162,7 @@ function renderAll(forceForms = false) {
   renderSecurity();
   renderApplications();
   renderSystem();
+  renderRouters();
   if (forceForms || !state.formsReady) {
     populateForms();
     state.formsReady = true;
@@ -167,9 +188,17 @@ function setMode(mode) {
 }
 
 function applyWriteState() {
-  const allowed = writesEnabled();
+  const meta = (state.data && state.data.meta) || {};
+  const allowed = !!meta.allow_write;
+  const permitted = meta.writes_permitted !== false;
   const notice = $('#write-notice');
   if (notice) notice.classList.toggle('hidden', allowed);
+  const text = $('#write-notice-text');
+  if (text && !allowed) {
+    text.innerHTML = permitted
+      ? 'Le profil actif est en lecture seule. Active un profil autorisé à écrire, ou coche « Autoriser les écritures » sur la page Routeurs.'
+      : 'Écritures désactivées au démarrage. Relance <code>controller</code> avec <code>--allow-write</code> pour pouvoir modifier un routeur.';
+  }
   const foot = $('#foot-mode');
   if (foot) foot.textContent = allowed ? 'Interface locale · écriture active' : 'Interface locale · lecture seule';
   $$('[data-write]').forEach((btn) => {
@@ -489,13 +518,21 @@ function renderDevices() {
   const q = state.filter.trim().toLowerCase();
   const items = clients.items.filter((c) =>
     !q || [c.name, c.ip, c.mac].some((v) => String(v).toLowerCase().includes(q)));
+  const blocked = new Set(
+    macEntries().filter((e) => e.type === 'black').map((e) => e.mac.toLowerCase()),
+  );
 
   setText('#devices-count', `${items.length} / ${clients.count}`);
   setText('#nav-client-count', clients.count);
 
   const tbody = $('#clients-body');
   if (tbody) {
-    tbody.innerHTML = items.map((c) => `
+    tbody.innerHTML = items.map((c) => {
+      const isBlocked = blocked.has(String(c.mac || '').toLowerCase());
+      const action = isBlocked
+        ? `<button class="btn small" data-write="mac-unblock" data-mac="${esc(c.mac)}">Débloquer</button>`
+        : `<button class="btn small danger" data-write="mac-block" data-mac="${esc(c.mac)}">Bloquer</button>`;
+      return `
       <tr>
         <td><div class="device-cell"><span class="avatar">${esc(initials(c.name, c.mac))}</span>
           <div><div>${esc(c.name)}</div></div></div></td>
@@ -503,8 +540,10 @@ function renderDevices() {
         <td class="mono">${esc(c.mac)}</td>
         <td class="muted">${esc(c.connected_human)}</td>
         <td class="muted">${esc(c.lease_minutes)} min</td>
-        <td><button class="row-btn" data-copy="${esc(c.mac)}" title="Copier la MAC">${icon('i-copy')}</button></td>
-      </tr>`).join('');
+        <td>${isBlocked ? '<span class="pill warn">Bloqué</span>' : '<span class="pill ok">Autorisé</span>'}</td>
+        <td><div class="row-actions">${action}<button class="row-btn" data-copy="${esc(c.mac)}" title="Copier la MAC">${icon('i-copy')}</button></div></td>
+      </tr>`;
+    }).join('');
   }
   const empty = $('#clients-empty');
   if (empty) empty.classList.toggle('hidden', items.length > 0);
@@ -815,7 +854,7 @@ function renderSystem() {
     ['Routeur', `<span class="mono">${esc(meta.host)}</span>`],
     ['Écritures', meta.allow_write ? '<span class="pill ok">Autorisées</span>' : '<span class="pill">Désactivées</span>'],
     ['Dernière synchro', state.lastUpdate ? new Date(state.lastUpdate).toLocaleString('fr-FR') : '—'],
-    ['API', 'dlinkctl 0.3'],
+    ['API', 'dlinkctl 0.4'],
   ]);
 
   const t = system && system.time ? system.time : {};
@@ -828,6 +867,139 @@ function renderSystem() {
 }
 
 function pad2(v) { return String(v ?? '0').padStart(2, '0'); }
+
+/* ------------------------------ Routeurs -------------------------------- */
+
+function routerProfiles() {
+  const p = state.data && state.data.profiles;
+  return p && Array.isArray(p.profiles) ? p.profiles : [];
+}
+
+function renderRouters() {
+  const d = state.data;
+  if (!d) return;
+  const list = routerProfiles();
+  const active = list.find((p) => p.active) || {};
+  const meta = d.meta || {};
+
+  setText('#router-count', String(list.length));
+  const pill = $('#router-active-pill');
+  if (pill) {
+    pill.textContent = active.demo ? 'Démo' : (active.id ? 'Live' : '—');
+    pill.className = `pill ${active.demo ? 'warn' : 'ok'}`;
+  }
+
+  renderKv($('#router-active-kv'), [
+    ['Profil', esc(active.name || '—')],
+    ['Adresse', `<span class="mono">${esc(active.host || '—')}</span>`],
+    ['Utilisateur', esc(active.user || '—')],
+    ['Mot de passe', active.has_password ? '<span class="pill ok">Enregistré</span>' : '<span class="pill warn">Absent</span>'],
+    ['Écritures', meta.allow_write
+      ? '<span class="pill ok">Autorisées</span>'
+      : (meta.writes_permitted === false
+        ? '<span class="pill">Flag --allow-write absent</span>'
+        : '<span class="pill warn">Profil en lecture seule</span>')],
+  ]);
+
+  const host = $('#router-list');
+  if (host) {
+    host.innerHTML = list.length
+      ? list.map((p) => `
+          <div class="list-item">
+            <div class="grow">
+              <div class="title">${esc(p.name)} ${p.active ? '<span class="pill ok">Actif</span>' : ''}${p.demo ? ' <span class="pill warn">Démo</span>' : ''}</div>
+              <div class="sub mono">${esc(p.host || '—')} · ${esc(p.user || '—')}</div>
+              <div class="sub">${p.allow_write ? 'Écritures autorisées' : 'Lecture seule'} · ${p.has_password ? 'mot de passe enregistré' : 'sans mot de passe'}</div>
+            </div>
+            <div class="row-actions">
+              ${p.active ? '' : `<button class="btn small primary" data-profile-action="activate" data-id="${esc(p.id)}">Activer</button>`}
+              <button class="btn small" data-profile-action="edit" data-id="${esc(p.id)}">Modifier</button>
+              ${p.active ? '' : `<button class="btn small danger" data-profile-action="delete" data-id="${esc(p.id)}">Supprimer</button>`}
+            </div>
+          </div>`).join('')
+      : '<p class="empty">Aucun routeur enregistré.</p>';
+  }
+
+  // Ne réécrit pas un formulaire en cours d'édition.
+  const idField = $('#f-router-id');
+  if (idField && !idField.value) {
+    setVal('f-router-host', meta.host || '');
+    setVal('f-router-user', meta.user || '');
+  }
+}
+
+function resetRouterForm() {
+  setVal('f-router-id', '');
+  setVal('f-router-name', '');
+  setVal('f-router-host', (state.data && state.data.meta && state.data.meta.host) || '');
+  setVal('f-router-user', (state.data && state.data.meta && state.data.meta.user) || '');
+  setVal('f-router-password', '');
+  setChecked('f-router-demo', !!(state.data && state.data.meta && state.data.meta.mode === 'demo'));
+  setChecked('f-router-allow', true);
+  setText('#router-form-title', 'Ajouter un routeur');
+  const cancel = $('#router-form-cancel');
+  if (cancel) cancel.classList.add('hidden');
+}
+
+function editRouter(id) {
+  const profile = routerProfiles().find((p) => String(p.id) === String(id));
+  if (!profile) return;
+  setVal('f-router-id', profile.id);
+  setVal('f-router-name', profile.name);
+  setVal('f-router-host', profile.host);
+  setVal('f-router-user', profile.user);
+  setVal('f-router-password', '');
+  setChecked('f-router-demo', profile.demo);
+  setChecked('f-router-allow', profile.allow_write);
+  setText('#router-form-title', `Modifier « ${profile.name} »`);
+  const cancel = $('#router-form-cancel');
+  if (cancel) cancel.classList.remove('hidden');
+  const card = $('#router-form-title');
+  if (card && card.scrollIntoView) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+async function profileAction(name, button) {
+  const id = button.dataset.id || '';
+  try {
+    if (name === 'save') {
+      const body = {
+        name: val('f-router-name').trim(),
+        host: val('f-router-host').trim(),
+        user: val('f-router-user').trim(),
+        demo: checked('f-router-demo'),
+        allow_write: checked('f-router-allow'),
+      };
+      const password = val('f-router-password');
+      if (password) body.password = password;
+      if (!body.name) { toast('Nom du profil requis', 'error'); return; }
+      const current = id ? `/api/v1/profiles/${encodeURIComponent(id)}` : '/api/v1/profiles';
+      await apiWrite(current, id ? 'PUT' : 'POST', body);
+      toast('Profil enregistré', 'ok');
+      resetRouterForm();
+      await loadAll({ forceForms: true });
+      return;
+    }
+    if (name === 'edit') { editRouter(id); return; }
+    if (name === 'activate') {
+      if (!window.confirm('Basculer le contrôleur sur ce routeur ? La session actuelle sera fermée.')) return;
+      const res = await apiWrite(`/api/v1/profiles/${encodeURIComponent(id)}/activate`, 'POST', {});
+      toast('Routeur actif : ' + ((res.profile && res.profile.name) || id), 'ok');
+      resetRouterForm();
+      await loadAll({ skeleton: true, forceForms: true });
+      return;
+    }
+    if (name === 'delete') {
+      const profile = routerProfiles().find((p) => String(p.id) === String(id));
+      if (!window.confirm(`Supprimer le profil « ${profile ? profile.name : id} » ?`)) return;
+      await api(`/api/v1/profiles/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      toast('Profil supprimé', 'ok');
+      resetRouterForm();
+      await loadAll({ forceForms: true });
+    }
+  } catch (e) {
+    toast(e.message, 'error');
+  }
+}
 
 /* ------------------------------ Journal --------------------------------- */
 
@@ -1133,6 +1305,21 @@ async function writeAction(name, button) {
         await refreshAndToast('Adresse retirée du filtre');
         break;
 
+      case 'mac-block': {
+        const mac = button.dataset.mac;
+        if (!window.confirm(`Bloquer l'appareil ${mac} ? Il sera ajouté à la liste noire et le filtrage MAC sera activé.`)) return;
+        await apiWrite('/api/v1/wifi/mac-filter/block', 'POST', { mac });
+        await refreshAndToast('Appareil bloqué');
+        break;
+      }
+
+      case 'mac-unblock': {
+        const mac = button.dataset.mac;
+        await apiWrite('/api/v1/wifi/mac-filter/unblock', 'POST', { mac });
+        await refreshAndToast('Appareil débloqué');
+        break;
+      }
+
       case 'inet-connect':
         await apiWrite('/api/v1/internet/connect', 'POST', { interface: 'lte' });
         await refreshAndToast('Connexion demandée');
@@ -1429,6 +1616,14 @@ async function uploadFile(kind) {
   const path = kind === 'firmware'
     ? '/api/v1/system/firmware/upload'
     : '/api/v1/system/restore';
+  const tauri = tauriCore();
+  if (tauri) {
+    const data = Array.from(new Uint8Array(await file.arrayBuffer()));
+    const res = await tauri.invoke('upload_proxy', { path, filename: file.name, data });
+    if (res && res.status >= 400) throw new Error(apiError(res.status, res.body));
+    toast(kind === 'firmware' ? 'Firmware téléversé' : 'Configuration restaurée', 'ok');
+    return;
+  }
   const res = await fetch(path, {
     method: 'POST',
     headers: { 'x-filename': file.name },
@@ -1436,12 +1631,7 @@ async function uploadFile(kind) {
   });
   let body = null;
   try { body = await res.json(); } catch (_) { /* ignore */ }
-  if (!res.ok) {
-    const msg = body && body.error
-      ? (typeof body.error === 'string' ? body.error : (body.error.message || `Erreur HTTP ${res.status}`))
-      : `Erreur HTTP ${res.status}`;
-    throw new Error(msg);
-  }
+  if (!res.ok) throw new Error(apiError(res.status, body));
   toast(kind === 'firmware' ? 'Firmware téléversé' : 'Configuration restaurée', 'ok');
 }
 
@@ -1580,6 +1770,7 @@ function bindEvents() {
   if (search) search.addEventListener('input', (e) => {
     state.filter = e.target.value;
     renderDevices();
+    applyWriteState();
   });
 
   const profile = $('#f-apn-profile');
@@ -1587,6 +1778,9 @@ function bindEvents() {
 
   const journalBtn = $('#journal-refresh');
   if (journalBtn) journalBtn.addEventListener('click', loadJournal);
+
+  const routerCancel = $('#router-form-cancel');
+  if (routerCancel) routerCancel.addEventListener('click', resetRouterForm);
 
   const diagBtn = $('#diag-refresh');
   if (diagBtn) diagBtn.addEventListener('click', () => loadAll());
@@ -1597,6 +1791,12 @@ function bindEvents() {
     if (btn) {
       e.preventDefault();
       await writeAction(btn.dataset.write, btn);
+      return;
+    }
+    const prof = e.target.closest('[data-profile-action]');
+    if (prof) {
+      e.preventDefault();
+      await profileAction(prof.dataset.profileAction, prof);
       return;
     }
     const copy = e.target.closest('[data-copy]');

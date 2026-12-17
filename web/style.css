@@ -793,6 +793,18 @@ tbody tr:hover { background: rgba(255, 255, 255, 0.035); }
 [data-theme="light"] .lock-banner { color: #92400e; }
 .lock-banner .icon { width: 18px; height: 18px; flex: none; }
 
+.row-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.lock-banner .link {
+  margin-left: auto;
+  flex: none;
+}
+
 .form-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));

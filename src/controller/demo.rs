@@ -119,6 +119,10 @@ pub fn simulate(state: &mut Value, payload: &Value) -> Result<Value> {
                     // par l'appelant, comme le JavaScript du routeur).
                     merge(target, &json!({ k: v.clone() }));
                 }
+                if payload.pointer("/AP1/enable").is_some() {
+                    let on = crate::snum(payload, "/AP1/enable");
+                    set(state, "/wifi/wifi/WiFi/turn_on", json!(on));
+                }
             }
         }
         "wifi_genkey" => {
@@ -298,7 +302,12 @@ pub fn simulate(state: &mut Value, payload: &Value) -> Result<Value> {
             let target = state
                 .pointer_mut("/firewall/URL_Filter")
                 .ok_or_else(|| anyhow::anyhow!("URL_Filter absent"))?;
-            merge(target, payload);
+            let mut patch = payload.clone();
+            if let Some(map) = patch.as_object_mut() {
+                map.remove("CfgType");
+                map.remove("authID");
+            }
+            merge(target, &patch);
         }
         "set_ipfilter" => {
             let section = crate::snum(payload, "/sec_name");
@@ -336,11 +345,30 @@ pub fn simulate(state: &mut Value, payload: &Value) -> Result<Value> {
             }
         }
         "set_date" => {
-            set(
-                state,
-                "/extra/time/datetime",
-                payload.get("date").cloned().unwrap_or(json!("")),
-            );
+            // Format attendu : "YYYY-MM-DD HH:MM:SS" (comme le firmware).
+            let raw = crate::snum(payload, "/date");
+            let mut date = raw.split_whitespace();
+            let d = date.next().unwrap_or("");
+            let t = date.next().unwrap_or("");
+            let mut dp = d.split('-');
+            let mut tp = t.split(':');
+            let part = |s: Option<&str>| {
+                let v = s.unwrap_or("0").trim().trim_start_matches('0');
+                if v.is_empty() {
+                    "0".to_string()
+                } else {
+                    v.to_string()
+                }
+            };
+            let datetime = json!({
+                "year": part(dp.next()),
+                "month": part(dp.next()),
+                "day": part(dp.next()),
+                "hour": part(tp.next()),
+                "minute": part(tp.next()),
+                "second": part(tp.next()),
+            });
+            set(state, "/extra/time/datetime", datetime);
         }
         "pwr_manag" => {
             let mut patch = payload.clone();
@@ -353,8 +381,13 @@ pub fn simulate(state: &mut Value, payload: &Value) -> Result<Value> {
             }
         }
         "lcd_status" => {
+            let mut patch = payload.clone();
+            if let Some(map) = patch.as_object_mut() {
+                map.remove("CfgType");
+                map.remove("authID");
+            }
             if let Some(target) = state.pointer_mut("/extra/lcd/lcd_status") {
-                merge(target, payload);
+                merge(target, &patch);
             }
         }
         "password_status" => {

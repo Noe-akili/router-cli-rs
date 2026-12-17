@@ -58,9 +58,19 @@ Documentation complète :
 | Pare-feu | pare-feu, politique, DMZ, accès WAN, UPnP, redirections de ports, filtres IP et URL |
 | Applications | SMS (envoi, lecture, suppression), USSD, diagnostics ping/traceroute |
 | Audit | score de sécurité, secrets masqués, état agrégé, journal des écritures (`/api/v1/journal`) |
+| Multi-routeurs | profils enregistrés (`profiles.json`, mode 0600), activation/bascule, écritures filtrées par profil |
+| Appareils | blocage/déblocage d'une adresse MAC (liste noire `x_macN` + filtrage MAC) |
 
 L'interface web existante (`web/`) est servie par `controller` et utilise les
 routes de compatibilité `/api/overview`, `/api/audit`, `/api/wifi`, etc.
+
+Un test de bout en bout du mode démo est fourni :
+
+```bash
+./target/debug/controller --demo --allow-write --bind 127.0.0.1:8788 \
+  --data-dir /tmp/dlinkctl-demo --web-dir web &
+python3 scripts/test_demo_api.py
+```
 
 ---
 
@@ -75,9 +85,55 @@ routes de compatibilité `/api/overview`, `/api/audit`, `/api/wifi`, etc.
 | `--password` | `DLINK_PASSWORD` (obligatoire en live) | mot de passe admin |
 | `--bind` | `127.0.0.1:8787` | adresse d'écoute |
 | `--demo` | off | état simulé, aucun paquet routeur |
-| `--allow-write` | off | autorise les écritures |
+| `--allow-write` | off | flag maître des écritures (obligatoire, en plus du profil) |
 | `--web-dir` | `web` | interface statique |
-| `--data-dir` | `data` | journal `controller-audit.log` |
+| `--data-dir` | `data` | journal `controller-audit.log` et `profiles.json` |
+
+> Les écritures sont soumises à un **double verrou** : `--allow-write` au
+> démarrage **et** `allow_write` sur le profil de routeur actif. La page
+> « Routeurs » de l'interface web permet d'ajouter des profils, d'en changer et
+> de bloquer/débloquer un appareil depuis la page « Appareils ».
+
+---
+
+## Application Tauri (Ubuntu + Android)
+
+Le dossier `src-tauri/` empaquette l'interface web (`web/`) et le contrôleur
+Rust dans une application native Tauri v2 :
+
+- **Ubuntu** : paquets `.deb` et `.AppImage` ;
+- **Android** : APK (`arm64-v8a`).
+
+Le contrôleur embarqué démarre en **mode démo** sur `127.0.0.1` (port
+éphémère) avec le flag maître d'écriture actif ; l'interface ajoute/active les
+profils de routeurs réels depuis la page « Routeurs » (les profils sont
+conservés dans le répertoire de données de l'application). Les échanges
+interface ↔ contrôleur passent par des commandes Tauri (`api_proxy`,
+`upload_proxy`), sans dépendre de CORS.
+
+### Construire via GitHub Actions
+
+Le workflow `.github/workflows/tauri.yml` construit automatiquement les deux
+cibles à chaque push sur `main` (artefacts téléchargeables depuis l'onglet
+Actions) et joint les fichiers à une release brouillon pour les tags `v*`.
+
+### Construire localement (Ubuntu)
+
+Prérequis : Rust stable, `libwebkit2gtk-4.1-dev`, `libayatana-appindicator3-dev`,
+`librsvg2-dev`, `patchelf`, et la CLI `cargo-tauri` v2.
+
+```bash
+cargo install tauri-cli --version "^2" --locked
+cargo tauri build --bundles deb,appimage
+```
+
+Pour Android : Java 17, Android SDK + NDK (`ANDROID_HOME`, `NDK_HOME`), les
+cibles Rust Android, puis :
+
+```bash
+cargo tauri android init --ci
+cargo tauri android build --apk --target aarch64
+```
 
 ### `dlinkctl` (lecture seule)
 
@@ -121,14 +177,16 @@ router-cli-rs/
 │   ├── lib.rs                 # client routeur partagé + helpers
 │   ├── main.rs                # CLI dlinkctl (lecture seule)
 │   ├── controller/
-│   │   ├── mod.rs             # session unique, cache, écritures, audit
+│   │   ├── mod.rs             # session unique, cache, écritures, audit, blocage MAC
 │   │   ├── model.rs           # normalisation et score de sécurité
 │   │   ├── demo.rs            # état simulé et écritures simulées
+│   │   ├── profiles.rs        # profils multi-routeurs (profiles.json)
 │   │   └── api.rs             # routes /api/v1 + service web
 │   └── bin/
 │       ├── controller.rs      # binaire controller
 │       └── server.rs          # ancienne console lecture seule
 ├── web/                       # interface HTML/CSS/JS
+├── src-tauri/                 # application Tauri v2 (Ubuntu + Android)
 ├── demo/                      # données de démo assainies (embarquées)
 ├── docs/                      # README, API, CLI, OpenAPI
 ├── scripts/make_demo.py       # régénère demo/ depuis mirror/ (local)

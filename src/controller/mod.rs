@@ -7,12 +7,13 @@
 pub mod api;
 pub mod demo;
 pub mod model;
+pub mod profiles;
 
 use std::collections::{BTreeMap, HashMap};
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use anyhow::{anyhow, bail, Context, Result};
@@ -44,7 +45,9 @@ pub struct Config {
 // ---------------------------------------------------------------------------
 
 pub struct Inner {
-    pub cfg: Config,
+    cfg: RwLock<Config>,
+    pub writes_permitted: bool,
+    profiles: Mutex<profiles::Store>,
     session: Mutex<Session>,
     demo_state: Mutex<Value>,
     confirms: Mutex<HashMap<String, (String, Instant)>>,
@@ -65,8 +68,12 @@ impl Inner {
         } else {
             Value::Null
         };
+        let store = profiles::load_or_init(&cfg)?;
+        let writes_permitted = cfg.allow_write;
         Ok(Arc::new(Self {
-            cfg,
+            cfg: RwLock::new(cfg),
+            writes_permitted,
+            profiles: Mutex::new(store),
             session: Mutex::new(Session {
                 router: None,
                 cache: HashMap::new(),
@@ -77,8 +84,42 @@ impl Inner {
         }))
     }
 
+    /// Copie de la configuration active (le routeur courant peut changer).
+    pub fn cfg(&self) -> Config {
+        self.cfg
+            .read()
+            .map(|c| c.clone())
+            .unwrap_or_else(|e| e.into_inner().clone())
+    }
+
+    /// Change de routeur actif : met à jour la config, vide la session et le cache.
+    pub fn apply_profile(&self, profile: &profiles::Profile) -> Result<()> {
+        let mut cfg = self.cfg.write().map_err(|_| anyhow!("verrou config"))?;
+        cfg.host = profile.host.clone();
+        cfg.user = profile.user.clone();
+        cfg.password = profile.password.clone();
+        cfg.demo = profile.demo;
+        cfg.allow_write = self.writes_permitted && profile.allow_write;
+        drop(cfg);
+
+        if let Ok(mut st) = self.session.lock() {
+            st.router = None;
+            st.cache.clear();
+        }
+        if let Ok(mut c) = self.confirms.lock() {
+            c.clear();
+        }
+        if profile.demo {
+            let fresh = demo::initial()?;
+            if let Ok(mut d) = self.demo_state.lock() {
+                *d = fresh;
+            }
+        }
+        Ok(())
+    }
+
     pub fn mode(&self) -> &'static str {
-        if self.cfg.demo {
+        if self.cfg().demo {
             "demo"
         } else {
             "live"
@@ -88,23 +129,24 @@ impl Inner {
     pub fn meta(&self) -> Value {
         json!({
             "mode": self.mode(),
-            "host": self.cfg.host,
-            "user": self.cfg.user,
-            "allow_write": self.cfg.allow_write,
+            "host": self.cfg().host,
+            "user": self.cfg().user,
+            "allow_write": self.cfg().allow_write,
+            "writes_permitted": self.writes_permitted,
             "api": "controller/1",
             "generated_at": now_epoch(),
         })
     }
 
     pub fn login(&self) -> Result<()> {
-        if self.cfg.demo {
+        if self.cfg().demo {
             return Ok(());
         }
         let mut st = self
             .session
             .lock()
             .map_err(|_| anyhow!("verrou de session"))?;
-        let mut router = Dlink::new(&self.cfg.host, &self.cfg.user, &self.cfg.password);
+        let mut router = Dlink::new(&self.cfg().host, &self.cfg().user, &self.cfg().password);
         router.login()?;
         st.router = Some(router);
         st.cache.clear();
@@ -156,7 +198,7 @@ impl Inner {
     }
 
     pub fn read(&self, key: &str) -> Result<Value> {
-        if self.cfg.demo {
+        if self.cfg().demo {
             let st = self.demo_state.lock().map_err(|_| anyhow!("verrou démo"))?;
             return Ok(demo::key(&st, key));
         }
@@ -180,7 +222,7 @@ impl Inner {
             .map(|r| r.needs_relogin())
             .unwrap_or(true)
         {
-            let mut r = Dlink::new(&self.cfg.host, &self.cfg.user, &self.cfg.password);
+            let mut r = Dlink::new(&self.cfg().host, &self.cfg().user, &self.cfg().password);
             r.login()?;
             st.router = Some(r);
         }
@@ -189,7 +231,7 @@ impl Inner {
         let value = match first {
             Ok(v) => v,
             Err(e) if e.to_string().contains("401") => {
-                let mut r = Dlink::new(&self.cfg.host, &self.cfg.user, &self.cfg.password);
+                let mut r = Dlink::new(&self.cfg().host, &self.cfg().user, &self.cfg().password);
                 r.login()?;
                 let v = r.get(query)?;
                 st.router = Some(r);
@@ -271,14 +313,14 @@ impl Inner {
     // -- Écriture -----------------------------------------------------------
 
     pub fn write(&self, payload: &Value) -> Result<Value> {
-        if !self.cfg.allow_write {
+        if !self.cfg().allow_write {
             bail!("écritures désactivées : relance le contrôleur avec --allow-write");
         }
         if payload.get("CfgType").is_none() && payload.get("FileID").is_none() {
             bail!("charge utile refusée : CfgType ou FileID requis");
         }
 
-        let result = if self.cfg.demo {
+        let result = if self.cfg().demo {
             let mut st = self.demo_state.lock().map_err(|_| anyhow!("verrou démo"))?;
             demo::simulate(&mut st, payload)
         } else {
@@ -292,14 +334,15 @@ impl Inner {
                 .map(|r| r.needs_relogin())
                 .unwrap_or(true)
             {
-                let mut r = Dlink::new(&self.cfg.host, &self.cfg.user, &self.cfg.password);
+                let mut r = Dlink::new(&self.cfg().host, &self.cfg().user, &self.cfg().password);
                 r.login()?;
                 st.router = Some(r);
             }
             match st.router.as_mut().unwrap().post_web(payload) {
                 Ok(v) => Ok(v),
                 Err(e) if e.to_string().contains("401") => {
-                    let mut r = Dlink::new(&self.cfg.host, &self.cfg.user, &self.cfg.password);
+                    let mut r =
+                        Dlink::new(&self.cfg().host, &self.cfg().user, &self.cfg().password);
                     r.login()?;
                     let v = r.post_web(payload)?;
                     st.router = Some(r);
@@ -328,12 +371,65 @@ impl Inner {
         result
     }
 
+    /// Bloque une adresse MAC : ajoute une entrée en liste noire et active le
+    /// filtrage MAC. Idempotent si l'adresse est déjà bloquée.
+    pub fn block_mac(&self, mac: &str) -> Result<Value> {
+        let mac = mac.trim().to_lowercase();
+        if !valid_mac(&mac) {
+            bail!("adresse MAC invalide (format attendu : aa:bb:cc:dd:ee:ff)");
+        }
+        let wifi = self.read("wifi")?;
+        let entries = mac_filter_entries(&wifi);
+        if let Some((key, _)) = entries
+            .iter()
+            .find(|(k, m)| k.starts_with("x_mac") && m.eq_ignore_ascii_case(&mac))
+        {
+            self.write(&json!({ "CfgType": "mac_filter_list", "mode": 2 }))?;
+            return Ok(json!({ "key": key, "mac": mac, "mode": 2, "already": true }));
+        }
+        let key = next_mac_key(&entries, "x_mac");
+        self.write(&json!({
+            "CfgType": "WiFi_2.4G_MAC_Filter_List",
+            "type": "add",
+            "num": 1,
+            "keyid0": key,
+            "macaddr0": mac,
+        }))?;
+        self.write(&json!({ "CfgType": "mac_filter_list", "mode": 2 }))?;
+        Ok(json!({ "key": key, "mac": mac, "mode": 2, "already": false }))
+    }
+
+    /// Retire une adresse MAC de la liste noire. Si la liste devient vide, le
+    /// filtrage MAC est désactivé.
+    pub fn unblock_mac(&self, mac: &str) -> Result<Value> {
+        let mac = mac.trim().to_lowercase();
+        let wifi = self.read("wifi")?;
+        let keys: Vec<String> = mac_filter_entries(&wifi)
+            .into_iter()
+            .filter(|(k, m)| k.starts_with("x_mac") && m.eq_ignore_ascii_case(&mac))
+            .map(|(k, _)| k)
+            .collect();
+        if keys.is_empty() {
+            bail!("cette adresse n'est pas dans la liste noire");
+        }
+        self.write(&json!({
+            "CfgType": "WiFi_2.4G_MAC_Filter_List",
+            "type": "del",
+            "keyid": keys.join(","),
+        }))?;
+        let wifi = self.read("wifi")?;
+        if mac_filter_entries(&wifi).is_empty() {
+            let _ = self.write(&json!({ "CfgType": "mac_filter_list", "mode": 0 }));
+        }
+        Ok(json!({ "removed": keys, "mac": mac }))
+    }
+
     /// Envoie un fichier brut (firmware / configuration) via `/webupload.cgi`.
     pub fn post_bytes(&self, path: &str, content_type: &str, body: &[u8]) -> Result<Value> {
-        if !self.cfg.allow_write {
+        if !self.cfg().allow_write {
             bail!("écritures désactivées : relance le contrôleur avec --allow-write");
         }
-        if self.cfg.demo {
+        if self.cfg().demo {
             return Ok(json!({ "cmd_status": "Success", "demo": true }));
         }
 
@@ -347,7 +443,7 @@ impl Inner {
             .map(|r| r.needs_relogin())
             .unwrap_or(true)
         {
-            let mut r = Dlink::new(&self.cfg.host, &self.cfg.user, &self.cfg.password);
+            let mut r = Dlink::new(&self.cfg().host, &self.cfg().user, &self.cfg().password);
             r.login()?;
             st.router = Some(r);
         }
@@ -395,7 +491,7 @@ impl Inner {
             "action": action,
             "detail": redact(detail),
         });
-        let path = self.cfg.data_dir.join("controller-audit.log");
+        let path = self.cfg().data_dir.join("controller-audit.log");
         if let Ok(_guard) = self.journal_lock.lock() {
             if let Ok(mut fh) = OpenOptions::new().create(true).append(true).open(path) {
                 let _ = writeln!(fh, "{}", entry);
@@ -490,4 +586,47 @@ pub fn txt(v: &Value, pointer: &str) -> String {
     } else {
         value
     }
+}
+
+// ---------------------------------------------------------------------------
+// Filtre MAC : helpers de blocage
+// ---------------------------------------------------------------------------
+
+fn valid_mac(mac: &str) -> bool {
+    let parts: Vec<&str> = mac.split([':', '-']).collect();
+    parts.len() == 6
+        && parts
+            .iter()
+            .all(|p| p.len() == 2 && p.chars().all(|c| c.is_ascii_hexdigit()))
+}
+
+fn mac_filter_entries(wifi: &Value) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    if let Some(list) = wifi
+        .pointer("/wifi/WiFi_2.4G_MAC_Filter")
+        .and_then(Value::as_array)
+    {
+        for item in list {
+            if let Some(map) = item.as_object() {
+                for (k, v) in map {
+                    if k.starts_with("x_mac") || k.starts_with("o_mac") {
+                        out.push((k.clone(), v.as_str().unwrap_or("").to_lowercase()));
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+fn next_mac_key(entries: &[(String, String)], prefix: &str) -> String {
+    let mut max = 0i64;
+    for (key, _) in entries {
+        if let Some(rest) = key.strip_prefix(prefix) {
+            if let Ok(n) = rest.parse::<i64>() {
+                max = max.max(n);
+            }
+        }
+    }
+    format!("{prefix}{}", max + 1)
 }

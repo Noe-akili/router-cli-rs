@@ -1,0 +1,39 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "dlinkctl",
+  "version": "0.4.0",
+  "identifier": "com.noeakili.dlinkctl",
+  "build": {
+    "frontendDist": "../web"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "dlinkctl — Console routeur",
+        "width": 1320,
+        "height": 880,
+        "minWidth": 900,
+        "minHeight": 620
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "category": "Utility",
+    "shortDescription": "Console de contrôle pour routeur D-Link DWR-932C",
+    "longDescription": "dlinkctl pilote le routeur D-Link DWR-932C : tableau de bord, Wi-Fi, appareils (blocage MAC), Internet 4G, réseau local, sécurité, applications, système et gestion de plusieurs routeurs.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ]
+  }
+}

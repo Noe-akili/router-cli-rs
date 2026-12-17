@@ -42,7 +42,11 @@ fn error_status(e: &anyhow::Error) -> StatusCode {
         StatusCode::FORBIDDEN
     } else if msg.contains("401") || msg.contains("session") {
         StatusCode::UNAUTHORIZED
-    } else if msg.contains("invalide") || msg.contains("requis") || msg.contains("refusée") {
+    } else if msg.contains("invalide")
+        || msg.contains("requis")
+        || msg.contains("refusée")
+        || msg.contains("introuvable")
+    {
         StatusCode::BAD_REQUEST
     } else {
         StatusCode::BAD_GATEWAY
@@ -51,6 +55,27 @@ fn error_status(e: &anyhow::Error) -> StatusCode {
 
 async fn execute(inner: Arc<Inner>, payload: Value) -> Response {
     match tokio::task::spawn_blocking(move || inner.write(&payload)).await {
+        Ok(Ok(v)) => {
+            if let Some(status) = v.get("cmd_status").and_then(Value::as_str) {
+                if status.eq_ignore_ascii_case("fail") {
+                    return error(
+                        StatusCode::BAD_GATEWAY,
+                        format!("le routeur a refusé l'écriture (cmd_status = {status})"),
+                    );
+                }
+            }
+            Json(json!({ "ok": true, "result": v })).into_response()
+        }
+        Ok(Err(e)) => error(error_status(&e), e.to_string()),
+        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+async fn run<F>(inner: Arc<Inner>, f: F) -> Response
+where
+    F: FnOnce(&Inner) -> Result<Value> + Send + 'static,
+{
+    match tokio::task::spawn_blocking(move || f(&inner)).await {
         Ok(Ok(v)) => Json(json!({ "ok": true, "result": v })).into_response(),
         Ok(Err(e)) => error(error_status(&e), e.to_string()),
         Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
@@ -162,8 +187,8 @@ async fn health(State(app): State<App>) -> Response {
     Json(json!({
         "status": "ok",
         "mode": app.inner.mode(),
-        "host": app.inner.cfg.host,
-        "allow_write": app.inner.cfg.allow_write,
+        "host": app.inner.cfg().host,
+        "allow_write": app.inner.cfg().allow_write,
         "version": "controller/1",
     }))
     .into_response()
@@ -176,7 +201,7 @@ async fn meta(State(app): State<App>) -> Response {
 async fn session(State(app): State<App>) -> Response {
     Json(json!({
         "meta": app.inner.meta(),
-        "authenticated": app.inner.cfg.demo || session_active(&app.inner),
+        "authenticated": app.inner.cfg().demo || session_active(&app.inner),
     }))
     .into_response()
 }
@@ -646,6 +671,16 @@ async fn wifi_mac_delete(State(app): State<App>, Path(key): Path<String>) -> Res
         }),
     )
     .await
+}
+
+async fn wifi_mac_block(State(app): State<App>, Json(body): Json<Value>) -> Response {
+    let mac = as_str(&body, "mac", "");
+    run(app.inner.clone(), move |inner| inner.block_mac(&mac)).await
+}
+
+async fn wifi_mac_unblock(State(app): State<App>, Json(body): Json<Value>) -> Response {
+    let mac = as_str(&body, "mac", "");
+    run(app.inner.clone(), move |inner| inner.unblock_mac(&mac)).await
 }
 
 // ---------------------------------------------------------------------------
@@ -1125,6 +1160,41 @@ async fn sms_draft_delete(State(app): State<App>, Path(tag): Path<String>) -> Re
 }
 
 // ---------------------------------------------------------------------------
+// Profils de routeurs
+// ---------------------------------------------------------------------------
+
+async fn profiles_list(State(app): State<App>) -> Response {
+    Json(app.inner.profiles_json()).into_response()
+}
+
+async fn profile_create(State(app): State<App>, Json(body): Json<Value>) -> Response {
+    run(app.inner.clone(), move |inner| inner.create_profile(&body)).await
+}
+
+async fn profile_update(
+    State(app): State<App>,
+    Path(id): Path<String>,
+    Json(body): Json<Value>,
+) -> Response {
+    run(app.inner.clone(), move |inner| {
+        inner.update_profile(&id, &body)
+    })
+    .await
+}
+
+async fn profile_delete(State(app): State<App>, Path(id): Path<String>) -> Response {
+    run(app.inner.clone(), move |inner| {
+        inner.delete_profile(&id)?;
+        Ok(json!({ "deleted": id }))
+    })
+    .await
+}
+
+async fn profile_activate(State(app): State<App>, Path(id): Path<String>) -> Response {
+    run(app.inner.clone(), move |inner| inner.activate_profile(&id)).await
+}
+
+// ---------------------------------------------------------------------------
 // Journal d'audit du contrôleur
 // ---------------------------------------------------------------------------
 
@@ -1136,7 +1206,7 @@ struct JournalQuery {
 
 async fn journal(State(app): State<App>, Query(q): Query<JournalQuery>) -> Response {
     let limit = q.limit.unwrap_or(200).clamp(1, 2000);
-    let path = app.inner.cfg.data_dir.join("controller-audit.log");
+    let path = app.inner.cfg().data_dir.join("controller-audit.log");
     let content = match std::fs::read_to_string(&path) {
         Ok(c) => c,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
@@ -1196,8 +1266,10 @@ async fn compat_overview(State(app): State<App>) -> Response {
             .pointer("/wifi/config/mac_filter")
             .cloned()
             .unwrap_or(Value::Null);
+        let profiles = inner.profiles_json();
         json!({
             "meta": snap["meta"].clone(),
+            "profiles": profiles,
             "info": snap["system"]["info"].clone(),
             "system": snap["system"].clone(),
             "wifi": wifi,
@@ -1267,9 +1339,9 @@ async fn compat_wifi(State(app): State<App>, Query(q): Query<RevealQuery>) -> Re
 // ---------------------------------------------------------------------------
 
 pub fn router(inner: Arc<Inner>) -> Router {
-    let web = ServeDir::new(&inner.cfg.web_dir).not_found_service(ServeFile::new(format!(
+    let web = ServeDir::new(&inner.cfg().web_dir).not_found_service(ServeFile::new(format!(
         "{}/index.html",
-        inner.cfg.web_dir.display()
+        inner.cfg().web_dir.display()
     )));
 
     let api = Router::new()
@@ -1319,6 +1391,12 @@ pub fn router(inner: Arc<Inner>) -> Router {
         .route("/wifi/mac-filter", put(wifi_mac_mode))
         .route("/wifi/mac-filter/entries", post(wifi_mac_add))
         .route("/wifi/mac-filter/entries/:key", delete(wifi_mac_delete))
+        .route("/wifi/mac-filter/block", post(wifi_mac_block))
+        .route("/wifi/mac-filter/unblock", post(wifi_mac_unblock))
+        // profils de routeurs
+        .route("/profiles", get(profiles_list).post(profile_create))
+        .route("/profiles/:id", put(profile_update).delete(profile_delete))
+        .route("/profiles/:id/activate", post(profile_activate))
         // écritures Internet
         .route("/internet/apn", put(internet_apn_set))
         .route("/internet/connect-mode", put(internet_connect_mode))
@@ -1375,10 +1453,14 @@ pub fn router(inner: Arc<Inner>) -> Router {
 }
 
 pub async fn serve(cfg: Config) -> Result<()> {
+    let listener = tokio::net::TcpListener::bind(&cfg.bind).await?;
+    serve_listener(cfg, listener).await
+}
+
+/// Sert l'API et l'interface web sur un listener déjà lié (utilisé par Tauri).
+pub async fn serve_listener(cfg: Config, listener: tokio::net::TcpListener) -> Result<()> {
     let inner = Inner::new(cfg.clone())?;
     let app = router(inner);
-
-    let listener = tokio::net::TcpListener::bind(&cfg.bind).await?;
     println!(
         "controller — passerelle routeur ({})",
         if cfg.demo { "démo" } else { "live" }

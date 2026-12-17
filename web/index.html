@@ -60,6 +60,7 @@
         <button class="nav-link" data-page="security"><svg class="icon"><use href="#i-shield"/></svg><span>Sécurité</span></button>
         <button class="nav-link" data-page="applications"><svg class="icon"><use href="#i-message"/></svg><span>Applications</span></button>
         <button class="nav-link" data-page="system"><svg class="icon"><use href="#i-settings"/></svg><span>Système</span></button>
+        <button class="nav-link" data-page="routers"><svg class="icon"><use href="#i-router"/></svg><span>Routeurs</span></button>
         <button class="nav-link" data-page="journal"><svg class="icon"><use href="#i-terminal"/></svg><span>Journal</span></button>
       </nav>
 
@@ -85,7 +86,8 @@
       <div class="banner hidden" id="banner"></div>
       <div class="lock-banner hidden" id="write-notice">
         <svg class="icon"><use href="#i-lock"/></svg>
-        <span>Écritures désactivées. Relance <code>controller</code> avec <code>--allow-write</code> pour modifier le routeur. Toutes les données restent en lecture seule.</span>
+        <span id="write-notice-text">Écritures désactivées. Relance <code>controller</code> avec <code>--allow-write</code> pour modifier le routeur. Toutes les données restent en lecture seule.</span>
+        <button class="link" data-goto="routers" id="write-notice-routers">Routeurs →</button>
       </div>
 
       <div class="skeleton" id="skeleton">
@@ -322,7 +324,7 @@
             </div>
             <div class="table-wrap">
               <table>
-                <thead><tr><th>Appareil</th><th>Adresse IP</th><th>Adresse MAC</th><th>Connecté depuis</th><th>Bail</th><th></th></tr></thead>
+                <thead><tr><th>Appareil</th><th>Adresse IP</th><th>Adresse MAC</th><th>Connecté depuis</th><th>Bail</th><th>Filtre MAC</th><th></th></tr></thead>
                 <tbody id="clients-body"></tbody>
               </table>
             </div>
@@ -713,7 +715,49 @@
 
           <div class="card">
             <div class="card-head"><h3><svg class="icon"><use href="#i-shield"/></svg> À propos</h3></div>
-            <p class="muted">dlinkctl 0.3 — console locale moderne pour routeur D-Link DWR-932C. Toutes les données restent sur cette machine : l'interface n'appelle aucun service externe. Les écritures passent par les API officielles du routeur et sont journalisées.</p>
+            <p class="muted">dlinkctl 0.4 — console locale moderne pour routeur D-Link DWR-932C. Toutes les données restent sur cette machine : l'interface n'appelle aucun service externe. Les écritures passent par les API officielles du routeur et sont journalisées.</p>
+          </div>
+        </section>
+
+        <!-- ============================ ROUTEURS ============================ -->
+        <section class="page" id="page-routers">
+          <div class="card" id="router-active-card">
+            <div class="card-head">
+              <h3><svg class="icon"><use href="#i-router"/></svg> Routeur actif</h3>
+              <span class="pill" id="router-active-pill">—</span>
+            </div>
+            <dl class="kv" id="router-active-kv"></dl>
+            <p class="hint">Un seul routeur est piloté à la fois. Changer de profil réinitialise la session et le cache du contrôleur.</p>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head">
+                <h3><svg class="icon"><use href="#i-devices"/></svg> Routeurs enregistrés</h3>
+                <span class="pill" id="router-count">0</span>
+              </div>
+              <div class="list" id="router-list"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h3><svg class="icon"><use href="#i-settings"/></svg> <span id="router-form-title">Ajouter un routeur</span></h3>
+                <button class="link hidden" id="router-form-cancel">Annuler</button>
+              </div>
+              <input type="hidden" id="f-router-id" />
+              <div class="form-grid">
+                <label class="field"><span>Nom du profil</span><input type="text" id="f-router-name" autocomplete="off" placeholder="Maison, Bureau…" /></label>
+                <label class="field"><span>Adresse du routeur</span><input type="text" id="f-router-host" autocomplete="off" placeholder="192.168.0.1" /></label>
+                <label class="field"><span>Utilisateur admin</span><input type="text" id="f-router-user" autocomplete="off" placeholder="admin" /></label>
+                <label class="field"><span>Mot de passe</span><input type="password" id="f-router-password" autocomplete="new-password" placeholder="Laisser vide pour conserver" /></label>
+                <label class="field check"><input type="checkbox" id="f-router-demo" /><span>Mode démo (sans routeur)</span></label>
+                <label class="field check"><input type="checkbox" id="f-router-allow" checked /><span>Autoriser les écritures sur ce profil</span></label>
+              </div>
+              <div class="form-actions">
+                <button class="btn primary" data-profile-action="save" id="router-save">Enregistrer le profil</button>
+              </div>
+              <p class="hint">Le mot de passe est stocké dans <code>profiles.json</code> (mode 0600) et n'est jamais renvoyé par l'API. Les écritures exigent en plus le flag <code>--allow-write</code> au démarrage.</p>
+            </div>
           </div>
         </section>
 

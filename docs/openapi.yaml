@@ -21,6 +21,7 @@ tags:
   - name: pare-feu
   - name: applications
   - name: confirmations
+  - name: profils
   - name: compatibilité
 
 paths:
@@ -105,6 +106,68 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/AuditResponse" }
+  /api/v1/profiles:
+    get:
+      tags: [profils]
+      summary: Liste les profils de routeurs (sans mots de passe)
+      responses:
+        "200":
+          description: Profils enregistrés et profil actif
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProfilesResponse" }
+    post:
+      tags: [profils]
+      summary: Crée un profil de routeur
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProfileInput" }
+      responses:
+        "200": { $ref: "#/components/responses/WriteSuccess" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+  /api/v1/profiles/{id}:
+    put:
+      tags: [profils]
+      summary: Modifie un profil
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProfileInput" }
+      responses:
+        "200": { $ref: "#/components/responses/WriteSuccess" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+    delete:
+      tags: [profils]
+      summary: Supprime un profil inactif
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/WriteSuccess" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+  /api/v1/profiles/{id}/activate:
+    post:
+      tags: [profils]
+      summary: Active un profil (change le routeur courant)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/WriteSuccess" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+
   /api/v1/journal:
     get:
       tags: [état]
@@ -449,6 +512,42 @@ paths:
       responses:
         "200": { $ref: "#/components/responses/WriteSuccess" }
         "403": { $ref: "#/components/responses/WriteDisabled" }
+  /api/v1/wifi/mac-filter/block:
+    post:
+      tags: [wifi]
+      summary: Bloque un appareil (liste noire + filtrage MAC actif)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mac]
+              properties:
+                mac: { type: string, example: "AA:BB:CC:DD:EE:FF" }
+      responses:
+        "200": { $ref: "#/components/responses/WriteSuccess" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/WriteDisabled" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+  /api/v1/wifi/mac-filter/unblock:
+    post:
+      tags: [wifi]
+      summary: Débloque un appareil (retire de la liste noire, désactive le filtre si vide)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mac]
+              properties:
+                mac: { type: string, example: "AA:BB:CC:DD:EE:FF" }
+      responses:
+        "200": { $ref: "#/components/responses/WriteSuccess" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/WriteDisabled" }
+        "502": { $ref: "#/components/responses/BadGateway" }
 
   /api/v1/internet:
     get:
@@ -1089,8 +1188,37 @@ components:
         host: { type: string }
         user: { type: string }
         allow_write: { type: boolean }
+        writes_permitted: { type: boolean }
         api: { type: string, example: controller/1 }
         generated_at: { type: integer, format: int64 }
+    Profile:
+      type: object
+      properties:
+        id: { type: string, example: bureau }
+        name: { type: string, example: Bureau }
+        host: { type: string, example: 192.168.0.2 }
+        user: { type: string, example: admin }
+        demo: { type: boolean }
+        allow_write: { type: boolean }
+        has_password: { type: boolean }
+        active: { type: boolean }
+    ProfileInput:
+      type: object
+      properties:
+        name: { type: string }
+        host: { type: string }
+        user: { type: string }
+        password: { type: string, writeOnly: true }
+        demo: { type: boolean }
+        allow_write: { type: boolean }
+    ProfilesResponse:
+      type: object
+      properties:
+        meta: { $ref: "#/components/schemas/Meta" }
+        active: { type: string }
+        profiles:
+          type: array
+          items: { $ref: "#/components/schemas/Profile" }
     DomainResponse:
       type: object
       properties:

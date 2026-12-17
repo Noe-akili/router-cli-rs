@@ -21,7 +21,19 @@ Toutes les routes d'écriture renvoient :
 { "ok": true, "result": { "cmd_status": "Success" } }
 ```
 
-En mode démo, `result` contient aussi `"demo": true`.
+Si le firmware répond `cmd_status: "Fail"`, le contrôleur renvoie une erreur
+`502` au lieu d'un faux succès. En mode démo, `result` contient aussi
+`"demo": true`.
+
+### Double verrou d'écriture
+
+Une écriture n'est acceptée que si **les deux** conditions sont réunies :
+
+1. le contrôleur a été lancé avec `--allow-write` (`meta.writes_permitted`) ;
+2. le profil de routeur actif autorise les écritures (`profile.allow_write`).
+
+`meta.allow_write` vaut `writes_permitted && profil.allow_write`. Sans
+`--allow-write`, aucun profil ne peut écrire, même avec `allow_write: true`.
 
 ### Secrets et `reveal`
 
@@ -77,8 +89,9 @@ en mémoire.
 
 ### `GET /meta`
 
-Métadonnées du contrôleur : `mode`, `host`, `user`, `allow_write`, `api`,
-`generated_at` (epoch secondes).
+Métadonnées du contrôleur : `mode`, `host`, `user`, `allow_write` (écritures
+effectivement possibles sur le profil actif), `writes_permitted` (flag maître
+`--allow-write`), `api`, `generated_at` (epoch secondes).
 
 ### `GET /session`
 
@@ -332,7 +345,8 @@ firmware). En démo, une clé est générée et stockée.
 { "mode": 2 }
 ```
 
-`0` = désactivé, `2` = liste blanche (le firmware utilise ces codes).
+`0` = désactivé, `2` = filtrage actif. Les entrées `x_macN` sont en liste
+noire (bloquées), les entrées `o_macN` en liste blanche.
 
 ### `POST /wifi/mac-filter/entries`
 
@@ -346,6 +360,29 @@ génère un si absent.
 ### `DELETE /wifi/mac-filter/entries/{key}`
 
 Supprime l'entrée identifiée par `key` (`o_macN` / `x_macN`).
+
+### `POST /wifi/mac-filter/block`
+
+```json
+{ "mac": "AA:BB:CC:DD:EE:FF" }
+```
+
+Bloque un appareil : ajoute une entrée `x_macN` en liste noire et active le
+filtrage MAC (`mode: 2`). Idempotent si l'adresse est déjà dans la liste noire
+(`already: true`). Une MAC invalide renvoie `400`.
+
+```json
+{ "ok": true, "result": { "key": "x_mac1", "mac": "aa:bb:cc:dd:ee:ff", "mode": 2, "already": false } }
+```
+
+### `POST /wifi/mac-filter/unblock`
+
+```json
+{ "mac": "AA:BB:CC:DD:EE:FF" }
+```
+
+Retire l'adresse de la liste noire. Si la liste noire devient vide, le filtrage
+MAC est désactivé (`mode: 0`).
 
 ---
 
@@ -643,6 +680,76 @@ La réponse arrive dans `GET /apps/ussd`.
 ### `POST /apps/ussd/cancel`
 
 Annule la session USSD en cours.
+
+---
+
+## Profils de routeurs
+
+Le contrôleur gère plusieurs routeurs enregistrés dans
+`<data-dir>/profiles.json` (mode `0600`). Un seul profil est actif à la fois :
+l'activer réinitialise la session et le cache du contrôleur. Les mots de passe
+ne sont jamais renvoyés par l'API (`has_password` uniquement).
+
+### `GET /profiles`
+
+```json
+{
+  "meta": { "...": "..." },
+  "active": "default",
+  "profiles": [
+    {
+      "id": "default", "name": "Routeur 192.168.0.1", "host": "192.168.0.1",
+      "user": "admin", "demo": false, "allow_write": true,
+      "has_password": true, "active": true
+    }
+  ]
+}
+```
+
+### `POST /profiles`
+
+```json
+{
+  "name": "Bureau", "host": "192.168.0.2", "user": "admin",
+  "password": "…", "demo": false, "allow_write": true
+}
+```
+
+L'`id` est dérivé du nom. `demo: true` crée un profil simulé sans mot de passe
+requis. `allow_write` ne peut que restreindre : le flag `--allow-write` reste
+obligatoire.
+
+### `PUT /profiles/{id}`
+
+Met à jour les champs fournis (`name`, `host`, `user`, `password`, `demo`,
+`allow_write`). Un mot de passe absent conserve l'ancien. Si le profil est
+actif, la session est réinitialisée.
+
+### `DELETE /profiles/{id}`
+
+Supprime un profil inactif. Le profil actif et le dernier profil restant ne
+peuvent pas être supprimés.
+
+### `POST /profiles/{id}/activate`
+
+Active un profil et renvoie :
+
+```json
+{
+  "ok": true,
+  "result": {
+    "ok": true,
+    "active": "bureau",
+    "profile": { "id": "bureau", "name": "Bureau", "host": "192.168.0.2", "...": "..." },
+    "meta": { "...": "..." },
+    "writes_permitted": true
+  }
+}
+```
+
+Un profil live sans mot de passe est refusé (`400`). L'`id` inconnu renvoie
+également `400`. La suppression du profil actif ou du dernier profil renvoie
+`400`.
 
 ---
 

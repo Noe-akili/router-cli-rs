@@ -48,6 +48,9 @@ destructrices.
 | **Pare-feu** | activation, politique par défaut, DMZ, accès à l'administration depuis le WAN, UPnP, redirections de ports (TCP/UDP), filtres IP, filtres URL |
 | **Applications** | SMS (envoi, lecture, marquage lu, suppression), USSD (envoi/annulation/réponse), diagnostics ping/traceroute (lecture des résultats) |
 | **Audit** | score de sécurité A–E, points d'attention (mot de passe faible, WPS, DMZ, WAN exposé, firmware ancien, HTTP en clair), secrets masqués |
+| **Multi-routeurs** | profils enregistrés dans `profiles.json` (0600), ajout/modification/suppression, activation et bascule, écritures autorisées ou en lecture seule par profil |
+| **Appareils** | blocage/déblocage d'une MAC (liste noire + filtrage MAC), état « Bloqué/Autorisé » dans la liste des clients |
+| **Tauri (Ubuntu + Android)** | application native empaquetant l'interface et le contrôleur (APK arm64, `.deb`, `.AppImage`) |
 
 ## Les trois binaires
 
@@ -59,6 +62,11 @@ destructrices.
 
 `controller` est le binaire recommandé ; les deux autres restent disponibles
 pour la compatibilité et le diagnostic.
+
+L'application **Tauri v2** (`src-tauri/`) embarque `controller` et l'interface
+web pour **Ubuntu** (`.deb`, `.AppImage`) et **Android** (APK arm64). Le
+contrôleur embarqué démarre en mode démo et l'utilisateur ajoute/active ses
+routeurs réels depuis la page « Routeurs ».
 
 ## Architecture
 
@@ -92,8 +100,16 @@ Navigateur / scripts / SDK
    marteler le routeur ; toute écriture vide le cache.
 4. **Secrets masqués par défaut** : IMEI, IMSI, mots de passe, PIN et clés
    Wi-Fi ne sortent qu'avec `?reveal=1` sur les endpoints prévus.
-5. **Écritures opt-in** : sans `--allow-write`, toute modification renvoie
-   `403`. Le contrôleur est un observateur par défaut.
+5. **Écritures opt-in (double verrou)** : sans `--allow-write`, toute
+   modification renvoie `403` (`meta.writes_permitted=false`). Même avec le
+   flag, un profil de routeur peut rester en lecture seule
+   (`profile.allow_write=false`). Le contrôleur est un observateur par défaut.
+5bis. **Multi-routeurs** : chaque profil (hôte, utilisateur, mot de passe,
+   mode démo, allow_write) est stocké dans `<data-dir>/profiles.json` en mode
+   `0600` ; l'API ne renvoie jamais les mots de passe. Activer un profil
+   réinitialise la session et le cache. Le blocage d'un appareil ajoute une
+   entrée `x_macN` en liste noire et active le filtrage MAC ; le déblocage
+   désactive le filtrage si la liste noire devient vide.
 6. **Confirmation explicite** : redémarrage, reset usine et changement de
    sécurité Wi-Fi exigent un jeton à usage unique valable 120 s.
 7. **Traçabilité** : chaque écriture est journalisée en JSON Lines dans
@@ -120,6 +136,10 @@ Quelques routes représentatives :
 | `POST` | `/actions/{action}/prepare` puis `/commit` | actions sensibles |
 | `POST` | `/system/firmware/upload`, `/system/restore` | fichiers |
 | `GET` | `/audit` | score et recommandations |
+| `GET`/`POST` | `/profiles` | lister / ajouter un routeur |
+| `PUT`/`DELETE` | `/profiles/{id}` | modifier / supprimer un profil |
+| `POST` | `/profiles/{id}/activate` | changer de routeur actif |
+| `POST` | `/wifi/mac-filter/block`, `/wifi/mac-filter/unblock` | bloquer / débloquer un appareil |
 
 ## Modes de fonctionnement
 

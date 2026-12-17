@@ -1,0 +1,125 @@
+name: Builds Tauri (Ubuntu + Android)
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  ubuntu:
+    name: Ubuntu (deb + AppImage)
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dépendances système (webkit2gtk, etc.)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev build-essential curl wget file \
+            libxdo-dev libssl-dev libayatana-appindicator3-dev \
+            librsvg2-dev patchelf
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Installer la CLI Tauri v2
+        run: cargo install tauri-cli --version "^2" --locked
+
+      - name: Construire les paquets Ubuntu
+        run: cargo tauri build --bundles deb,appimage
+
+      - name: Publier l'artefact Ubuntu
+        uses: actions/upload-artifact@v4
+        with:
+          name: dlinkctl-ubuntu
+          if-no-files-found: error
+          path: |
+            src-tauri/target/release/bundle/deb/*.deb
+            src-tauri/target/release/bundle/appimage/*.AppImage
+
+      - name: Joindre à la release (tags v*)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          files: |
+            src-tauri/target/release/bundle/deb/*.deb
+            src-tauri/target/release/bundle/appimage/*.AppImage
+
+  android:
+    name: Android (APK)
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Installer SDK/NDK Android
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0" "ndk;27.0.12077973"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/27.0.12077973" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.0.12077973" >> "$GITHUB_ENV"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Installer la CLI Tauri v2
+        run: cargo install tauri-cli --version "^2" --locked
+
+      - name: Initialiser le projet Android
+        run: cargo tauri android init --ci
+
+      - name: Construire l'APK (arm64)
+        run: cargo tauri android build --apk --target aarch64
+
+      - name: Signer l'APK (clé de test CI)
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          apk=$(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' | head -n 1)
+          test -n "$apk"
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/34.0.0"
+          if "$BUILD_TOOLS/apksigner" verify "$apk" >/dev/null 2>&1; then
+            cp "$apk" artifacts/dlinkctl-android.apk
+          else
+            keytool -genkeypair -noprompt \
+              -keystore "$RUNNER_TEMP/ci.keystore" \
+              -storepass android -keypass android \
+              -alias dlinkctl -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=dlinkctl CI"
+            "$BUILD_TOOLS/zipalign" -P 16 -f 4 "$apk" "$RUNNER_TEMP/aligned.apk"
+            "$BUILD_TOOLS/apksigner" sign \
+              --ks "$RUNNER_TEMP/ci.keystore" --ks-key-alias dlinkctl \
+              --ks-pass pass:android --key-pass pass:android \
+              --out artifacts/dlinkctl-android.apk "$RUNNER_TEMP/aligned.apk"
+          fi
+          "$BUILD_TOOLS/apksigner" verify --verbose artifacts/dlinkctl-android.apk
+
+      - name: Publier l'artefact APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: dlinkctl-android-apk
+          if-no-files-found: error
+          path: artifacts/*.apk
+
+      - name: Joindre à la release (tags v*)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          files: artifacts/*.apk
