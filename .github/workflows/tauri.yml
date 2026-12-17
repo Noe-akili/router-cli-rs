@@ -104,7 +104,7 @@ jobs:
               -storepass android -keypass android \
               -alias dlinkctl -keyalg RSA -keysize 2048 -validity 10000 \
               -dname "CN=dlinkctl CI"
-            "$BUILD_TOOLS/zipalign" -P 16 -f 4 "$apk" "$RUNNER_TEMP/aligned.apk"
+            "$BUILD_TOOLS/zipalign" -f 4 "$apk" "$RUNNER_TEMP/aligned.apk"
             "$BUILD_TOOLS/apksigner" sign \
               --ks "$RUNNER_TEMP/ci.keystore" --ks-key-alias dlinkctl \
               --ks-pass pass:android --key-pass pass:android \
